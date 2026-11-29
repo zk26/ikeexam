@@ -70,7 +70,7 @@ python installer/release.py
 脚本默认将补丁版本加一，同步 `src/ikeexam/__init__.py` 与两个 `.iss`，依次构建两端安装包，并在 `installer/release-assets.json` 记录最终版本、文件大小和 SHA-256。
 
 ```bash
-python installer/release.py --bump minor   # 2.2.3 → 2.3.0
+python installer/release.py --bump minor   # 2.2.4 → 2.3.0
 python installer/release.py --version 3.0.0
 python installer/release.py --skip-build   # 只同步版本号
 ```

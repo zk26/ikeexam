@@ -1,17 +1,17 @@
 {
-  "version": "2.2.3",
+  "version": "2.2.4",
   "assets": [
     {
       "name": "iKeExam考试中心",
       "path": "installer/ikeexam-setup.exe",
       "size": 18840090,
-      "sha256": "312a1f17877912705c1bbd7b0b4b34d3b6aa83535605c1b9ec5337e05ed705b8"
+      "sha256": "d139d0e38d8338bd54cc6c3ce05c531aa4ae647a0f6f0f4c648c4a2070d0ec2d"
     },
     {
       "name": "iKeExam",
       "path": "installer/ikeexam-teacher-setup.exe",
-      "size": 23123123,
-      "sha256": "445c90c9ba3edc133925e90585621cc1ce0c8c42819a7331f1256609de4da167"
+      "size": 23123039,
+      "sha256": "ab5b534b18104d076f5a135bbd3fea93fb6e8814021f311f31c1b698fef8736f"
     }
   ]
 }
