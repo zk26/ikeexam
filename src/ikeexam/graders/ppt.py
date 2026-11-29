@@ -41,7 +41,7 @@ class PptGrader(BaseGrader):
         for sl in self._slides(r):
             for sh in self._shapes_with_text(sl):
                 txt = sh.text_frame.text
-                if key and key not in txt:
+                if key and self._normalize_text(key) not in self._normalize_text(txt):
                     continue
                 for p in sh.text_frame.paragraphs:
                     runs.extend(p.runs)
@@ -54,7 +54,7 @@ class PptGrader(BaseGrader):
         for sl in self._slides(r):
             for sh in self._shapes_with_text(sl):
                 txt = sh.text_frame.text
-                if key and key not in txt:
+                if key and self._normalize_text(key) not in self._normalize_text(txt):
                     continue
                 out.extend(sh.text_frame.paragraphs)
         return out
@@ -76,8 +76,9 @@ class PptGrader(BaseGrader):
     def check_title(self, r):
         """某页标题文本"""
         want = str(r.get("expect", {}).get("text", r.get("text")))
+        key = self._normalize_text(want)
         for sl in self._slides(r):
-            if sl.shapes.title and want in sl.shapes.title.text_frame.text:
+            if sl.shapes.title and key in self._normalize_text(sl.shapes.title.text_frame.text):
                 return r.get("score", 0), "符合"
         return 0, f"标题不符，未找到: {want}"
 
@@ -88,19 +89,23 @@ class PptGrader(BaseGrader):
             for sh in self._shapes_with_text(sl):
                 alltext.append(sh.text_frame.text)
         text = "\n".join(alltext)
+        normalized = self._normalize_text(text)
 
         if "contains" in r:
             keys = r["contains"] if isinstance(r["contains"], list) else [r["contains"]]
-            miss = [k for k in keys if k not in text]
+            miss = [k for k in keys if self._normalize_text(k) not in normalized]
             return (r.get("score", 0), "符合") if not miss else (0, f"缺少: {miss}")
         if "not_contains" in r:
-            return (0, f"仍包含: {r['not_contains']}") if r["not_contains"] in text \
+            return (0, f"仍包含: {r['not_contains']}") \
+                if self._normalize_text(r["not_contains"]) in normalized \
                 else (r.get("score", 0), "符合")
         return 0, "未配置"
 
     def check_font(self, r):
         """字体/字号/加粗/颜色"""
         exp = r.get("expect", {})
+        if "color" in exp and self._norm_color(exp["color"]) is None:
+            return 0, "颜色规则配置错误：缺少期望颜色"
         runs = self._all_runs(r)
         if not runs:
             return 0, "未找到文字"
@@ -155,6 +160,8 @@ class PptGrader(BaseGrader):
     def check_background(self, r):
         """背景纯色填充"""
         want = self._norm_color(r.get("expect", {}).get("color", r.get("color")))
+        if want is None:
+            return 0, "颜色规则配置错误：缺少期望颜色"
         for sl in self._slides(r):
             bg = sl.background
             fill = bg.fill

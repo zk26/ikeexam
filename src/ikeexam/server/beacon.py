@@ -53,6 +53,11 @@ def _rate_allowed(key, now, rate, burst, buckets, limit):
         state = [burst, now]
         buckets[key] = state
     tokens, updated = state
+    # OrderedDict 按最近活跃时间排序；被限流的请求也算活跃，避免误踢正在轮询的源。
+    if hasattr(buckets, "move_to_end"):
+        buckets.move_to_end(key)
+    else:
+        buckets[key] = buckets.pop(key)
     tokens = min(burst, tokens + (now - updated) * rate)
     if tokens < 1:
         buckets[key] = (tokens, now)

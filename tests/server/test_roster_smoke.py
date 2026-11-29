@@ -54,6 +54,7 @@ try:
                                      "mac": "", "name": "小明",
                                      "seat": "1", "fresh_login": True}).get_json()
     check("登录成功", bool(r.get("ok")), str(r)[:120])
+    first_token = r.get("token", "")
     parts = db.participants_for(eid)
     check("登录即入参与名单", any(p["name"] == "小明" for p in parts), str(parts))
 
@@ -89,7 +90,7 @@ try:
     print("== 4. 同一台机器换人登录：两个人都在 ==")
     api.post("/api/hello", json={"hostname": "PC01", "ip": "127.0.0.1",
                                  "mac": "", "name": "王小刚", "seat": "3",
-                                 "fresh_login": True})
+                                 "token": first_token, "fresh_login": True})
     rows = db.full_report(eid)
     names = {r["name"] for r in rows}
     check("换人后两人都在名单",

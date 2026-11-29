@@ -8,6 +8,7 @@ iKeExam考试中心 —— 学生端
   2. 全屏置顶 + 屏蔽热键 + 定时查杀违禁进程
   3. 心跳拉取服务端阶段，阶段变化自动切换界面
 """
+import collections
 import json
 import os
 import platform
@@ -396,16 +397,15 @@ class Api:
             return {"ok": False}
 
     def get_bytes(self, path, timeout=10):
-        """原样下载（选项图片等二进制资源）"""
-        with self._request_lock:
-            generation, identity = self.generation, self.identity
-            req = urllib.request.Request(
-                self._url(path), headers=self._authorized_headers())
-            self._check_identity(generation, identity)
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                raw = read_limited(r, MAX_IMAGE_BYTES)
-            self._check_identity(generation, identity)
-            return raw
+        """原样下载（选项图片等二进制资源）。传输不占心跳请求锁。"""
+        generation, identity = self.generation, self.identity
+        req = urllib.request.Request(
+            self._url(path), headers=self._authorized_headers())
+        self._check_identity(generation, identity)
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            raw = read_limited(r, MAX_IMAGE_BYTES)
+        self._check_identity(generation, identity)
+        return raw
 
     def log(self, level, msg):
         try:
@@ -428,23 +428,22 @@ class Api:
         dest = os.path.join(dest_dir, safe)
         fd, tmp = tempfile.mkstemp(prefix=".material-", suffix=".part", dir=dest_dir)
         try:
-            with self._request_lock:
-                generation, identity = self.generation, self.identity
-                url = self._url(f"/api/material/{urllib.parse.quote(safe)}")
-                req = urllib.request.Request(url, headers=self._authorized_headers())
-                self._check_identity(generation, identity)
-                with os.fdopen(fd, "wb") as f:
-                    with urllib.request.urlopen(req, timeout=120) as r:
-                        try:
-                            total = int(r.headers.get("Content-Length") or 0)
-                        except Exception:
-                            total = 0
-                        if total > MAX_MATERIAL_BYTES:
-                            raise LimitError("素材超过大小限制")
-                        got = copy_limited(r, f, MAX_MATERIAL_BYTES)
-                    f.flush()
-                    os.fsync(f.fileno())
-                self._check_identity(generation, identity)
+            generation, identity = self.generation, self.identity
+            url = self._url(f"/api/material/{urllib.parse.quote(safe)}")
+            req = urllib.request.Request(url, headers=self._authorized_headers())
+            self._check_identity(generation, identity)
+            with os.fdopen(fd, "wb") as f:
+                with urllib.request.urlopen(req, timeout=120) as r:
+                    try:
+                        total = int(r.headers.get("Content-Length") or 0)
+                    except Exception:
+                        total = 0
+                    if total > MAX_MATERIAL_BYTES:
+                        raise LimitError("素材超过大小限制")
+                    copy_limited(r, f, MAX_MATERIAL_BYTES)
+                f.flush()
+                os.fsync(f.fileno())
+            self._check_identity(generation, identity)
             safe_replace(tmp, dest)
         finally:
             try:
@@ -478,19 +477,18 @@ class Api:
             tmp.write(f"\r\n--{boundary}--\r\n".encode("ascii"))
             length = tmp.tell()
             tmp.seek(0)
-            with self._request_lock:
-                generation, identity = self.generation, self.identity
-                self._check_identity(generation, identity)
-                req = urllib.request.Request(
-                    url_builder(), data=tmp, method="POST",
-                    headers=self._authorized_headers({
-                        "Content-Type": f"multipart/form-data; boundary={boundary}",
-                        "Content-Length": str(length)}))
-                self._check_identity(generation, identity)
-                with urllib.request.urlopen(req, timeout=120) as response:
-                    raw = read_limited(response, MAX_JSON_BYTES)
-                self._check_identity(generation, identity)
-                return json.loads(raw.decode("utf-8"))
+            generation, identity = self.generation, self.identity
+            self._check_identity(generation, identity)
+            req = urllib.request.Request(
+                url_builder(), data=tmp, method="POST",
+                headers=self._authorized_headers({
+                    "Content-Type": f"multipart/form-data; boundary={boundary}",
+                    "Content-Length": str(length)}))
+            self._check_identity(generation, identity)
+            with urllib.request.urlopen(req, timeout=120) as response:
+                raw = read_limited(response, MAX_JSON_BYTES)
+            self._check_identity(generation, identity)
+            return json.loads(raw.decode("utf-8"))
         finally:
             tmp.close()
 
@@ -531,17 +529,16 @@ class Api:
                            "task_id": int(task_id or 0)}).encode("utf-8")
         if len(body) > MAX_JSON_BYTES:
             raise LimitError("请求内容超过大小限制")
-        with self._request_lock:
-            generation, identity = self.generation, self.identity
-            req = urllib.request.Request(
-                self._url("/api/upload_empty"), data=body, method="POST",
-                headers=self._authorized_headers({
-                    "Content-Type": "application/json"}))
-            self._check_identity(generation, identity)
-            with urllib.request.urlopen(req, timeout=30) as r:
-                raw = read_limited(r, MAX_JSON_BYTES)
-            self._check_identity(generation, identity)
-            return json.loads(raw.decode("utf-8"))
+        generation, identity = self.generation, self.identity
+        req = urllib.request.Request(
+            self._url("/api/upload_empty"), data=body, method="POST",
+            headers=self._authorized_headers({
+                "Content-Type": "application/json"}))
+        self._check_identity(generation, identity)
+        with urllib.request.urlopen(req, timeout=30) as r:
+            raw = read_limited(r, MAX_JSON_BYTES)
+        self._check_identity(generation, identity)
+        return json.loads(raw.decode("utf-8"))
 
     @staticmethod
     def local_ip():
@@ -794,6 +791,7 @@ class LockedRoot:
         self._locked = False           # 是否锁死（禁止退出）
         self._cover = False            # 是否全屏盖住屏幕
         self.on_exit = None            # 退出回调（由 GUI 设置）
+        self.ui_scheduler = None       # GUI 的 UI 队列 put（由 App 设置）
         self._top_job = None
         self._normal_placed = False    # 普通窗口只摆一次位置/尺寸
 
@@ -814,8 +812,12 @@ class LockedRoot:
         """
         self._locked = bool(locked)
         want_cover = self._locked if cover is None else bool(cover)
+        apply = lambda: self._apply_locked(self._locked, want_cover)
         try:
-            self.root.after(0, lambda: self._apply_locked(self._locked, want_cover))
+            if self.ui_scheduler is not None:
+                self.ui_scheduler(apply)
+            else:
+                self.root.after(0, apply)
         except Exception:
             # 主循环可能已经退出，忽略即可
             pass
@@ -1017,6 +1019,7 @@ class ExamClient:
         self.cfg.on_identity_change = self._prepare_identity_change
         self.headless = headless        # True 时不启动 GUI，只跑逻辑（测试用）
         self.root = None                # LockedRoot 实例，GUI 启动后填充
+        self.ui_scheduler = None       # 后台 → UI 队列 put（由 GUI 设置）
         self.guard = guard.Guardian(interval=5, logger=self._log)
         self.state = {
             "exam": None, "phase": "idle", "remaining": None,
@@ -1062,6 +1065,22 @@ class ExamClient:
         self._fresh_login = False
         self._force_submit_ok = True
         self._seen_commands = set()
+        self._command_order = collections.deque()
+        self._seen_command_limit = 1000
+
+    def _remember_command(self, command_id):
+        """记住已确认命令，同时限制内存，避免长期考试无限增长。"""
+        command_id = str(command_id)
+        if command_id in self._seen_commands:
+            return
+        if not hasattr(self, "_command_order"):
+            self._command_order = collections.deque(self._seen_commands)
+        if not hasattr(self, "_seen_command_limit"):
+            self._seen_command_limit = 1000
+        self._seen_commands.add(command_id)
+        self._command_order.append(command_id)
+        while len(self._command_order) > self._seen_command_limit:
+            self._seen_commands.discard(self._command_order.popleft())
 
     def _bind_api(self):
         self.api.generation = self.generation
@@ -1657,11 +1676,12 @@ class ExamClient:
                 etype = got[0] if isinstance(got, list) and got else "word"
             except Exception:
                 etype = "word"
+        ext = {"word": ".docx", "excel": ".xlsx",
+               "ppt": ".pptx"}.get(etype, ".docx")
         return [{
             "task_id": 0, "no": 1, "name": ex.get("title", "实操题"),
             "etype": etype,
-            "ext": {"word": ".docx", "excel": ".xlsx",
-                    "ppt": ".pptx"}.get(etype, ".docx"),
+            "ext": ext,
             "requirement": ex.get("requirement", ""),
             "materials": ex.get("materials") or [],
             "save_as": ex.get("save_as") or f"座位号_姓名{ext}",
@@ -1751,17 +1771,30 @@ class ExamClient:
             self.api.ack_commands(list(self._seen_commands))
         except Exception:
             pass
-        # 3) 主线程：提示 → 关闭
+        # 3) 主线程：提示 → 清理 → 关闭。没有窗口时也必须完成 stop/unlock。
         if self.root:
             try:
-                self.root.after(0, self._finish_force_exit)
+                if self.ui_scheduler is not None:
+                    self.ui_scheduler(self._finish_force_exit)
+                else:
+                    self.root.after(0, self._finish_force_exit)
+                return
             except Exception:
-                self.destroy()
-        else:
-            self.destroy()
+                pass
+        self._shutdown_after_force_exit()
+
+    def _shutdown_after_force_exit(self):
+        """停止后台任务并解锁；可从主线程调用。"""
+        try:
+            self.stop()
+        finally:
+            try:
+                self.guard.unlock()
+            except Exception:
+                pass
 
     def _finish_force_exit(self):
-        """主线程：显示结束提示后关闭客户端"""
+        """主线程：显示结束提示后清理并销毁窗口。"""
         try:
             import tkinter.messagebox as _mb
             message = ("老师已结束考试，你的答卷已提交。\n\n"
@@ -1778,7 +1811,11 @@ class ExamClient:
             self._notify_ui()
         except Exception:
             pass
-        self.destroy()
+        try:
+            self._shutdown_after_force_exit()
+        finally:
+            if self.root:
+                self.root.destroy()
 
     def _handle_commands(self, cmds):
         acked = []
@@ -1792,7 +1829,7 @@ class ExamClient:
             self._log("info", f"收到命令 {t}")
             if t == "force_exit":
                 if cid is not None:
-                    self._seen_commands.add(str(cid))
+                    self._remember_command(cid)
                 self._force_exit(bool(p.get("clear_login")))
                 continue
             if t == "start_exam":
@@ -1811,7 +1848,10 @@ class ExamClient:
                 self._on_phase_change("paused")
             elif t == "resume":
                 self.state["section"] = self.state.get("_prev_section")
-                self._notify_ui()
+                phase = self.state.get("_prev_phase") or "theory"
+                self.state.pop("_prev_phase", None)
+                self.state.pop("_prev_section", None)
+                self._on_phase_change(phase)
             elif t == "update_profile":
                 self._prepare_identity_change()
                 self.cfg.name = str(p.get("name") or "").strip()
@@ -1839,7 +1879,7 @@ class ExamClient:
                 self.guard.unlock()
             if cid is not None:
                 acked.append(cid)
-                self._seen_commands.add(str(cid))
+                self._remember_command(cid)
         if acked:
             self.api.ack_commands(acked)
 
@@ -1914,6 +1954,8 @@ class ExamClient:
 
     def _on_phase_change(self, phase):
         old = self.state["phase"]
+        if phase == "paused" and old != "paused":
+            self.state["_prev_phase"] = old
         self.state["phase"] = phase
         self._log("info", f"阶段 {old} -> {phase}")
 
@@ -2038,6 +2080,32 @@ class ExamClient:
             except Exception:
                 no = None
         return f"第{no}题" if no else ""
+
+    @staticmethod
+    def _require_stable_file(path, stable_for=0.3, attempts=6):
+        """确认答卷未被 WPS 占用且大小/mtime 连续稳定，避免交到半成品。"""
+        started = time.monotonic()
+        previous = None
+        stable_since = started
+        while True:
+            try:
+                # Windows 上被 WPS 独占锁定时 r+b 会失败；其他平台也可读性检查。
+                with open(path, "r+b"):
+                    pass
+                stat = os.stat(path)
+                signature = (stat.st_mtime_ns, stat.st_size)
+            except OSError as exc:
+                raise OSError("答卷文件被占用或无法读取，请保存并关闭 WPS 后重试") from exc
+            now = time.monotonic()
+            if signature == previous:
+                if now - stable_since >= stable_for:
+                    return
+            else:
+                previous = signature
+                stable_since = now
+            if now - started >= stable_for * attempts:
+                raise OSError("答卷文件仍在变化，请保存稳定后再试")
+            time.sleep(0.1)
 
     def _looks_like_answer(self, fname, ext):
         """像不像学生的答卷（排除 WPS 临时文件 ~$xxx）"""
@@ -2194,6 +2262,7 @@ class ExamClient:
             # 但学生若提交后又回 WPS 改过，工作文件 mtime 会更新、排到最前，
             # 这时必须重新收纳，否则交上去的还是第一次那份旧文件。
             if not cands or os.path.abspath(cands[0][1]) == os.path.abspath(got):
+                self._require_stable_file(got)
                 return got, ""
 
         if not cands:
@@ -2210,16 +2279,18 @@ class ExamClient:
         fname = "_".join(x for x in parts if x) + ext
         dest = os.path.join(self.answer_dir(), fname)
         try:
+            self._require_stable_file(src)
             if os.path.abspath(src) != os.path.abspath(dest):
                 # 用 copy 而不是 copy2：副本的修改时间要是"现在"，
                 # 否则下次按开考时间过滤时，这份刚收好的答卷会被当成老文件
                 shutil.copy(src, dest)
+            self._require_stable_file(dest)
             self._log("info", f"答卷已收进 IkeeAnswer: {os.path.basename(dest)}")
             return dest, ""
         except OSError as e:
-            # 复制不了就原地提交（能用总比卡住强）
-            self._log("error", f"收纳答卷失败，改为原地提交: {e}")
-            return src, ""
+            # 占用/变化时不能退回原地提交，否则仍可能上传半成品。
+            self._log("error", f"收纳答卷失败，等待文件稳定后重试: {e}")
+            raise
 
     def find_answer_file(self, exam_id, ext, task_id=0, task=None):
         """
@@ -2254,13 +2325,18 @@ class ExamClient:
         task_id = int((task or {}).get("task_id") or 0)
         # 先把答卷收进 IkeeAnswer（统一 {座位号}_{姓名}_第N题），再上传 ——
         # 多道题共用答卷目录时，这一步避免第 2 题覆盖第 1 题
-        path, msg = self.collect_answer(eid, task)
+        try:
+            path, msg = self.collect_answer(eid, task)
+        except OSError as e:
+            # 文件被占用/仍在保存时按可重试失败处理，绝不能误报缺卷。
+            return False, str(e)
         if not path:
             # 交卷时学生已经确认「没做完也交」→ 服务端记缺卷 0 分
             if allow_empty:
                 try:
                     r = self.api.submit_empty(eid, task_id)
                     if r.get("ok"):
+                        self._set_task_submitted(eid, task_id)
                         self._log("info", f"缺卷提交（第 {task_id or 1} 题，按 0 分）")
                         return True, {"score": 0, "full": 0, "empty": True,
                                       "msg": "未作答，按 0 分处理"}
@@ -2270,17 +2346,28 @@ class ExamClient:
             return False, (msg or "没找到答卷") + "（另存为到 IkeeAnswer 文件夹后再试）"
         return self.submit_file(eid, path, task_id)
 
+    def _set_task_submitted(self, exam_id, task_id):
+        """只更新当前任务状态；整场交卷成功由 GUI 最终确认。"""
+        ex = self.state.get("exam") or {}
+        if ex.get("id") != exam_id:
+            return
+        for task in self.state.get("tasks") or []:
+            if int(task.get("task_id") or 0) == int(task_id or 0):
+                task["submitted"] = True
+                return
+
     def submit_file(self, exam_id, path, task_id=0):
         if not os.path.isfile(path):
             return False, "文件不存在"
         identity = self.identity
         generation = self.generation
         try:
+            self._require_stable_file(path)
             r = self.api.upload(exam_id, path, task_id=task_id)
             if generation != self.generation or identity != self.identity:
                 return False, "考生身份已切换，提交结果已忽略"
             if r.get("ok"):
-                self.mark_submitted(exam_id)
+                self._set_task_submitted(exam_id, task_id)
                 self._log("info", f"答卷已提交: {os.path.basename(path)}")
                 return True, r.get("auto", {})
             return False, r.get("msg", "提交失败")

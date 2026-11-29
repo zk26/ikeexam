@@ -6,7 +6,6 @@
   <div>
     <div class="page-kicker">{{ icon('monitor', 14) }} 教学控制台</div>
     <h1>控制台</h1>
-    <p class="muted">考试、学生机与实时进度，都在这里。</p>
   </div>
   <div class="head-actions">
     <a class="btn green" href="/exam/new">{{ icon('plus') }} 新建考试</a>
@@ -25,7 +24,6 @@
 <div class="card welcome-card">
   <div class="page-kicker" style="margin:0 auto 12px">{{ icon('sun', 14) }} 新的考试，新的好心情</div>
   <h1 style="justify-content:center;font-size:22px">欢迎使用 iKeExam</h1>
-  <p style="color:var(--ink-2);font-size:14px;margin:12px 0 24px">还没有考试，按以下步骤开始：</p>
   <div style="display:flex;gap:16px;justify-content:center;flex-wrap:wrap">
     <a class="btn green lg" href="/exam/new">{{ icon('plus') }} 新建考试</a>
     <a class="btn lg" href="/questions">{{ icon('book') }} 管理题库</a>
@@ -44,10 +42,6 @@
     将强制所有学生交卷（没做的按 0 分），并关闭学生端客户端。
   </p>
   <p style="margin:0 0 6px;font-size:13px"><b>是否清除学生端的登录信息？</b></p>
-  <p class="muted" style="margin:0 0 14px;font-size:12px;line-height:1.7">
-    · <b>清除</b>：姓名/座位号都清掉 —— 下一场换学生坐这台机器，必须重新填。<br>
-    · <b>保留</b>：下次开机直接进待考界面，不用再填一遍（同一批学生接着考很方便）。
-  </p>
   <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
     <button type="button" class="btn ghost sm" onclick="closeStop()">取消</button>
     <button type="button" class="btn sm" onclick="doStop(false)">结束，保留登录信息</button>
@@ -78,6 +72,8 @@ function closeStop(){
 function doStop(clearLogin){
   var form = document.getElementById('stopForm');
   form.action = '/exam/' + STOP_ID + '/stop';
+  var oldInput = form.querySelector('input[name="clear_login"]');
+  if (oldInput) oldInput.remove();
   var input = document.createElement('input');
   input.type = 'hidden'; input.name = 'clear_login';
   input.value = clearLogin ? '1' : '0';
@@ -126,7 +122,7 @@ body.table-resizing,body.table-resizing *{cursor:col-resize!important;user-selec
   <h2 style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
     所有考试
     <span class="muted" id="selection-count" style="font-size:12px;font-weight:normal">已选 0 场</span>
-    <span class="muted" style="font-size:12px;font-weight:normal">右键操作，双击按状态快捷处理；拖动表头分隔线调整列宽，双击表头自适应。</span>
+    <span class="muted" style="font-size:12px;font-weight:normal">右键操作；拖动表头调宽</span>
   </h2>
   <form id="batchExportForm" method="post" action="/exams/export" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px">
     <input type="hidden" name="_csrf" value="{{ csrf_token }}">
@@ -137,7 +133,6 @@ body.table-resizing,body.table-resizing *{cursor:col-resize!important;user-selec
     <button class="btn orange sm" type="submit" onclick="return prepareBatchExport()">
       {{ icon('download', 14) }} 批量导出
     </button>
-    <span class="muted" style="font-size:12px">导出为一个 Excel 文件，每场考试一个工作表。</span>
   </form>
   <div class="scroll resizable-scroll" tabindex="0" aria-label="考试列表，可横向滚动">
   <table id="exams-table" class="resizable-table exam-list-table" data-resizable
@@ -596,7 +591,6 @@ enableResizableTables();
 <script>
 /* 自动刷新：每 3 秒拉取学生状态 */
 (function(){
-  var STATUS_MAP = {idle:'待考',working:'答题中',theory_done:'理论已交',submitted:'已交卷'};
   var dots = 0;
   // HTML 转义：学生姓名/座位号是用户输入，直接拼 innerHTML 会触发存储型 XSS
   function esc(s){

@@ -362,16 +362,15 @@ def set_widget_state(widget, state):
     if state is None:
         return
     try:
-        if isinstance(widget, (tk.Text, scrolledtext.ScrolledText)):
-            widget.configure(state=state)
-        else:
-            widget.configure(state=state)
+        if isinstance(widget, (tk.BooleanVar, tk.StringVar, tk.IntVar, tk.DoubleVar)):
+            return
+        widget.configure(state=state)
     except Exception:
         pass
 
 
-def make_button(parent, text, command, accent=False, width=None):
-    style = "Accent.TButton" if accent else "TButton"
+def make_button(parent, text, command, accent=False, width=None, danger=False):
+    style = "Danger.TButton" if danger else "Accent.TButton" if accent else "TButton"
     kwargs = {"text": text, "command": command, "style": style}
     if width:
         kwargs["width"] = width
@@ -415,6 +414,11 @@ class TeacherApp:
 
     def __init__(self):
         self.root = tk.Tk()
+        self.root.geometry(
+            f"{min(1180, self.root.winfo_screenwidth() - 60)}x"
+            f"{min(800, self.root.winfo_screenheight() - 80)}")
+        self.root.minsize(min(900, self.root.winfo_screenwidth() - 40),
+                          min(600, self.root.winfo_screenheight() - 40))
         icon = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.ico")
         if os.path.isfile(icon):
             try:
@@ -423,6 +427,7 @@ class TeacherApp:
                 pass
         self._configure_style()
         self.root.bind("<F5>", lambda event: self._refresh_current())
+        self.root.bind("<Configure>", self._fit_login_card, add="+")
         self.api = AdminAPI(norm_base(load_server()))
         self._work = queue.Queue()
         self._events = queue.Queue()
@@ -441,6 +446,13 @@ class TeacherApp:
         main = getattr(self, "main_window", None)
         if main is not None:
             main.refresh_all()
+
+    def _fit_login_card(self, event=None):
+        login = self._current_login()
+        if login is None or self.root.winfo_height() <= 1:
+            return
+        login.card.place_configure(
+            height=max(320, min(680, self.root.winfo_height() - 130)))
 
     def _schedule_login_startup(self):
         """服务器地址修改后重新检查，避免沿用上一次地址的就绪状态。"""
@@ -635,8 +647,7 @@ class TeacherApp:
                 if login.login_notice:
                     login.tip.configure(text=login.login_notice, foreground=ORANGE)
                 else:
-                    login.tip.configure(text="本机服务已就绪，请输入管理密码（登录有效 24 小时）。",
-                                        foreground=GREEN)
+                    login.tip.configure(text="本机服务已就绪。", foreground=GREEN)
             else:
                 login.tip.configure(text=result.get("msg", "服务启动失败"),
                                     foreground=RED)
@@ -745,13 +756,12 @@ class LoginWindow:
         self.card = tk.Frame(self.root, bg=CARD, padx=48, pady=34,
                              highlightbackground=LINE, highlightthickness=2)
         self.card.pack_propagate(False)
-        self.card.place(relx=0.5, rely=0.56, anchor="center", width=560, height=680)
+        self.card.place(relx=0.5, rely=0.56, anchor="center", width=560,
+                        height=min(680, self.root.winfo_screenheight() - 130))
         tk.Label(self.card, text="TEACHER CONSOLE", bg=BLUE_L, fg=BLUE_D,
                  font=(FONT, 10, "bold"), padx=14, pady=5).pack(pady=(0, 12))
         tk.Label(self.card, text="老师端登录", bg=CARD, font=(FONT, 22, "bold"),
-                 fg=INK).pack(pady=(0, 6))
-        tk.Label(self.card, text="连接本机服务，管理考试与成绩", bg=CARD, fg=GRAY,
-                 font=(FONT, 10)).pack(pady=(0, 18))
+                 fg=INK).pack(pady=(0, 18))
 
         tk.Label(self.card, text="服务器地址", bg=CARD, fg=INK,
                  font=(FONT, 11)).pack(anchor="w")
@@ -800,7 +810,7 @@ class LoginWindow:
         if not base:
             self.tip.configure(text="请填写服务器地址", foreground=RED)
             return
-        password = self.e_pwd.get().strip()
+        password = self.e_pwd.get()
         self.api.base = base
         save_server(self.e_server.get().strip())
 
@@ -1027,7 +1037,7 @@ class MainWindow:
             self.status.configure(text="请等待当前操作完成…", foreground=ORANGE)
             return
         if mb.askyesno("退出登录", "确定退出老师端登录吗？", parent=self.root):
-            self.api.clear_session()
+            self.api.discard_session()
             self.app._build_login()
 
 
@@ -1069,8 +1079,9 @@ class ExamManager(PageBase):
     def _build(self):
         info = ttk.Frame(self)
         info.grid(row=0, column=0, sticky="ew", pady=(2, 6))
-        ttk.Label(info, text="考试列表", style="Plaque.TLabel").pack(
-            side="left")
+        ttk.Label(info, text="考试列表 · 双击：编辑/开始/暂停/恢复",
+                  style="Muted.TLabel").pack(
+            side="left", padx=(12, 0))
         self.summary = ttk.Label(info, text="", style="Muted.TLabel")
         self.summary.pack(side="right")
 
@@ -1099,21 +1110,23 @@ class ExamManager(PageBase):
         row2.grid(row=2, column=0, sticky="ew", pady=(0, 7))
         commands = (
             ("start", "开始考试", self._start), ("pause", "暂停", self._pause),
-            ("resume", "恢复", self._resume), ("stop", "结束考试", self._stop),
+            ("resume", "恢复", self._resume),
+            ("stop", "结束考试", self._stop),
             ("regrade", "重新评分", self._regrade),
             ("rejudge", "重判程序填空", self._rejudge),
         )
         self.buttons = {}
         for key, text, command in commands:
-            self.buttons[key] = self.add_action(make_button(row2, text, command))
+            self.buttons[key] = self.add_action(make_button(
+                row2, text, command, danger=key == "stop"))
             self.buttons[key].pack(side="left", padx=(0, 3))
         self.rowconfigure(3, weight=1)
         holder, self.tree = make_tree(
-            self, ("id", "code", "title", "klass", "duration", "status", "phase"),
-            ("ID", "考试编号", "考试名称", "班级", "时长", "状态", "阶段"),
-            (50, 150, 250, 120, 90, 100, 100), stretch="title", height=12,
+            self, ("id", "code", "title", "klass", "duration", "status"),
+            ("ID", "考试编号", "考试名称", "班级", "时长", "状态"),
+            (50, 150, 250, 120, 90, 100), stretch="title", height=12,
             selectmode="extended")
-        for column in ("id", "duration", "status", "phase"):
+        for column in ("id", "duration", "status"):
             self.tree.column(column, anchor="center")
         holder.grid(row=3, column=0, sticky="nsew")
         for key, color in STATUS_COLORS.items():
@@ -1136,8 +1149,7 @@ class ExamManager(PageBase):
                 values=(eid, exam.get("code") or "—", exam.get("title") or "",
                         exam.get("klass") or "未分班",
                         f"{duration} 分钟" if duration is not None else "—",
-                        status_text,
-                        PHASE_NAMES.get(exam.get("phase"), exam.get("phase") or "—")))
+                        status_text))
         if selected_id and self.tree.exists(selected_id):
             self.tree.selection_set(selected_id)
         active = sum(1 for ex in self.exams
@@ -1197,10 +1209,10 @@ class ExamManager(PageBase):
         status = exam.get("status") if exam else None
         states = {
             "export": exam is not None,
-            "start": exam is not None and status == "draft",
+            "start": exam is not None and status in ("draft", "idle"),
             "pause": status == "running", "resume": status == "paused",
-            "stop": active, "regrade": exam is not None and status != "stopped",
-            "rejudge": exam is not None and status != "stopped",
+            "stop": active, "regrade": exam is not None,
+            "rejudge": exam is not None,
         }
         for key, widget in self.buttons.items():
             widget.configure(state="normal" if states[key] else "disabled")
@@ -1600,8 +1612,9 @@ class ExamEditor:
         self.top = tk.Toplevel(self.main.root)
         self.top.title("编辑考试" if eid else "新建考试")
         self.top.transient(self.main.root)
-        self.top.geometry("1180x760")
-        self.top.minsize(1040, 680)
+        self.top.geometry(f"{min(1180, self.top.winfo_screenwidth() - 60)}x{min(760, self.top.winfo_screenheight() - 60)}")
+        self.top.minsize(min(1040, self.top.winfo_screenwidth() - 40),
+                         min(680, self.top.winfo_screenheight() - 40))
         self.top.configure(bg=BG)
         icon = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.ico")
         if os.path.isfile(icon):
@@ -1654,8 +1667,11 @@ class ExamEditor:
             self.footer_tip.configure(text="Ctrl+S 保存 · Esc 关闭", foreground=GRAY)
 
     def _has_unsaved_changes(self):
-        return (self._baseline is not None and
-                self._state_signature() != self._baseline)
+        if self._baseline is None:
+            return False
+        return (self._state_signature() != self._baseline or
+                self.selected_qids != self._saved_qids or
+                self.selected_pids != self._saved_pids)
 
     def _entry(self, parent, **kwargs):
         return self._control(ttk.Entry(parent, **kwargs))
@@ -1726,6 +1742,7 @@ class ExamEditor:
         self.btn_save = self._button(footer, "保存考试", self._save, accent=True)
         self._active_tab = self.notebook.select()
         self._update_footer()
+        ui_theme.apply_to_tk(self.top)
 
     def _build_basic(self, frame):
         self.basic_frame = frame
@@ -1756,7 +1773,7 @@ class ExamEditor:
         self.duration_entry = self._entry(
             frame, textvariable=self.duration_var, width=10)
         self.duration_entry.grid(row=1, column=1, sticky="w", pady=4)
-        ttk.Label(frame, text="理论题、实操题共用，从开考起统一倒计时",
+        ttk.Label(frame, text="理论与实操共用倒计时",
                   style="Muted.TLabel").grid(row=1, column=2, columnspan=2,
                                              sticky="w", padx=(12, 0))
         ttk.Label(frame, text="班级 / 考场").grid(row=2, column=0, sticky="w",
@@ -1784,8 +1801,7 @@ class ExamEditor:
                                                   sticky="w", pady=(6, 2))
         self.finish_text = self._text(frame, 3)
         self.finish_text.grid(row=8, column=0, columnspan=6, sticky="ew")
-        ttk.Label(frame, text="提示：所有题型页签都会显示，带 ✓ 的才发给学生；"
-                  "取消勾选不会删除已选题目。答卷文件名由系统按座位号/姓名自动生成。",
+        ttk.Label(frame, text="勾选需要发给学生的题型；取消勾选不删题。",
                   style="Muted.TLabel", wraplength=1000).grid(
                       row=9, column=0, columnspan=6, sticky="w", pady=(6, 0))
 
@@ -1879,7 +1895,6 @@ class ExamEditor:
                 (48, 52, 250), stretch="stem", height=12)
             right.grid(row=2, column=1, sticky="nsew")
             tree.bind("<Button-1>", lambda event, k=key: self._toggle_question(event, k))
-            tree.bind("<Double-1>", lambda event, k=key: self._toggle_question(event, k))
             tree.bind("<space>", lambda event, k=key: self._toggle_question_keyboard(event, k))
             selected_tree.bind("<Double-1>", lambda event, k=key: self._remove_selected_question(k))
             filter_var.trace_add("write", lambda *args, k=key: self._render_question_page(k))
@@ -1938,7 +1953,6 @@ class ExamEditor:
             (42, 44, 42, 72, 62, 100, 330), stretch="name", height=12)
         holder.grid(row=2, column=0, sticky="nsew")
         self.p_tree.bind("<Button-1>", self._toggle_practice)
-        self.p_tree.bind("<Double-1>", self._toggle_practice)
         self.p_tree.bind("<space>", self._toggle_practice_keyboard)
         self.p_filter_var.trace_add("write", lambda *args: self._render_practice())
         self.p_type_var.trace_add("write", lambda *args: self._render_practice())
@@ -2314,7 +2328,7 @@ class ExamEditor:
             for widget in self.controls:
                 if widget is not self.btn_cancel:
                     set_widget_state(widget, "disabled")
-            self.tip.configure(text="考试已结束，成绩与配置已锁定，仅可查看和导出。",
+            self.tip.configure(text="考试进行中或已结束，配置已锁定，仅可查看和导出。",
                                foreground=ORANGE)
             self.footer_tip.configure(text="请先结束考试再修改配置")
         else:
@@ -2907,7 +2921,13 @@ class ExamEditor:
         duration = positive_int(self.duration_var.get(), "总时长")
         checks = self.checks_data
         typing = self.typing_editor.get_config()
+        invalid = self.typing_editor.validate()
+        if invalid:
+            raise ValueError(invalid)
         drawing = self.drawing_editor.get_config()
+        invalid = self.drawing_editor.validate()
+        if invalid:
+            raise ValueError(invalid)
         question_types = [key for key, _label in EXAM_TYPES
                           if self.type_vars[key].get()]
         if not question_types:
@@ -3019,12 +3039,12 @@ class ExamEditor:
         if self.app.busy:
             mb.showinfo("请稍候", "当前操作尚未完成。", parent=self.top)
             return
-        self._cancel_selection_save()
         if self._has_unsaved_changes():
             if not mb.askyesno(
-                    "尚未保存", "当前考试配置有未保存修改，确定放弃并关闭吗？",
+                    "尚未保存", "当前考试配置或选题有未保存修改，确定放弃并关闭吗？",
                     parent=self.top):
                 return
+        self._cancel_selection_save()
         self.top.destroy()
 
 
@@ -3032,6 +3052,7 @@ class QuestionBank(PageBase):
     def __init__(self, main):
         super().__init__(main, "理论题库")
         self.questions = []
+        self._filter_timer = None
         self._build()
         self.tree.bind("<Double-1>", lambda event: self._edit())
 
@@ -3048,9 +3069,9 @@ class QuestionBank(PageBase):
                              side="left", padx=5)
         self.category_var = tk.StringVar()
         ttk.Entry(bar, textvariable=self.category_var, width=15).pack(side="left")
-        self.filter_var.trace_add("write", lambda *args: self._render())
-        self.type_var.trace_add("write", lambda *args: self._render())
-        self.category_var.trace_add("write", lambda *args: self._render())
+        self.filter_var.trace_add("write", self._schedule_render)
+        self.type_var.trace_add("write", self._schedule_render)
+        self.category_var.trace_add("write", self._schedule_render)
         self.btn_new = self.add_action(make_button(
             bar, "新增题目", lambda: QuestionEditor(self, None), accent=True))
         self.btn_new.pack(side="right")
@@ -3081,9 +3102,16 @@ class QuestionBank(PageBase):
         self.questions = list(data.get("questions") or [])
         self._render()
 
+    def _schedule_render(self, *args):
+        if self._filter_timer is not None:
+            self.after_cancel(self._filter_timer)
+        self._filter_timer = self.after(180, self._render)
+
     def _render(self):
+        self._filter_timer = None
         selected = self.tree.selection()
         selected_id = selected[0] if selected else None
+        position = self.tree.yview()
         self.tree.delete(*self.tree.get_children())
         keyword = self.filter_var.get().strip().lower()
         selected_type = self.type_var.get()
@@ -3108,7 +3136,9 @@ class QuestionBank(PageBase):
             shown += 1
         if selected_id and self.tree.exists(selected_id):
             self.tree.selection_set(selected_id)
-        self.summary.configure(text=f"共 {len(self.questions)} 道 · 当前显示 {shown} 道")
+        self.tree.yview_moveto(position[0])
+        self.summary.configure(text=f"共 {len(self.questions)} 道 · 当前显示 {shown} 道" if shown
+                               else "暂无题目，点击「新增题目」或「JSON 导入」。")
 
     def _selected(self):
         selected = self.tree.selection()
@@ -3270,8 +3300,8 @@ class QuestionEditor:
         ttk.Label(row, text="难度").pack(side="left", padx=(18, 5))
         self.difficulty_var = tk.StringVar(value="基础")
         self.difficulty_box = ttk.Combobox(row, textvariable=self.difficulty_var,
-                                           width=8, state="readonly",
-                                           values=("基础", "进阶", "挑战", ""))
+                                           width=12, state="readonly",
+                                           values=("基础", "进阶", "挑战", "入门", "未整理", ""))
         self.difficulty_box.pack(side="left")
         self.controls.append(self.difficulty_box)
 
@@ -3446,7 +3476,7 @@ class QuestionEditor:
         qtype = self._type_key()
         options = [line.strip() for line in
                    self.options_text.get("1.0", "end").splitlines()
-                   if line.strip()] if qtype in ("single", "multi", "drag") else []
+                   if line.strip()] if qtype in ("single", "multi", "judge", "drag") else []
         if qtype in ("single", "multi") and len(options) < 2:
             raise ValueError("选择题至少需要两个选项")
         if qtype == "drag" and len(self._slots()) < 2:
@@ -3727,7 +3757,11 @@ class PracticeEditor:
         if not name:
             mb.showwarning("提示", "题目名称不能为空", parent=self.top)
             return
-        checks = self.checks_editor.get_rules()
+        try:
+            checks = self.checks_editor.get_rules()
+        except ValueError as exc:
+            mb.showwarning("评分点有误", str(exc), parent=self.top)
+            return
         try:
             materials = self._materials()
         except ValueError as exc:
@@ -3822,7 +3856,7 @@ class StudentManager(PageBase):
             bar, text="每 2 秒自动刷新", variable=self.auto_var))
         self.auto_check.pack(side="left", padx=12)
         self.btn_reset = self.add_action(make_button(
-            bar, "重置机器凭证", self._reset))
+            bar, "清除学生登录", self._reset, danger=True))
         self.btn_reset.pack(side="right")
         self.btn_refresh = self.add_action(make_button(
             bar, "刷新", self.main.refresh_all))
@@ -3833,12 +3867,11 @@ class StudentManager(PageBase):
             self, ("online", "hostname", "name", "seat", "ip",
                    "status", "progress", "exam", "token", "seen"),
             ("在线", "机器标识", "姓名", "座位", "IP", "状态",
-             "当前进度", "考试ID", "机器凭证", "最后在线"),
+             "当前进度", "考试ID", "登录状态", "最后在线"),
             (44, 135, 65, 48, 95, 62, 190, 52, 65, 100),
             stretch="progress", height=13)
         holder.grid(row=2, column=0, sticky="nsew")
-        ttk.Label(self, text="学生机凭证由服务端保存哈希；重置后旧凭证立即失效，"
-                  "学生机下次联网会重新登记。", style="Muted.TLabel",
+        ttk.Label(self, text="清除后学生需重新登录。", style="Muted.TLabel",
                   wraplength=850).grid(row=3, column=0, sticky="w", pady=(6, 0))
 
     def set_data(self, data):
@@ -3871,6 +3904,7 @@ class StudentManager(PageBase):
     def _render(self):
         selected = self.tree.selection()
         selected_id = selected[0] if selected else None
+        position = self.tree.yview()
         self.tree.delete(*self.tree.get_children())
         keyword = self.filter_var.get().strip().lower()
         shown = 0
@@ -3886,14 +3920,16 @@ class StudentManager(PageBase):
                 student.get("ip") or "—",
                 STUDENT_STATUS.get(student.get("status"), student.get("status") or "—"),
                 self._progress_text(student), student.get("exam_id") or "—",
-                "已配置" if student.get("has_token") else "未配置",
+                "已登记" if student.get("has_token") else "未登记",
                 format_time(student.get("last_seen"))))
             shown += 1
         if selected_id and self.tree.exists(selected_id):
             self.tree.selection_set(selected_id)
+        self.tree.yview_moveto(position[0])
         online = sum(1 for student in self.students if student.get("online"))
         self.summary.configure(text=f"共 {len(self.students)} 台 · 在线 {online} 台 · "
-                                   f"当前显示 {shown} 台")
+                                   f"当前显示 {shown} 台" if shown
+                                   else "暂无学生机，等待学生登录。")
 
     def _selected(self):
         selected = self.tree.selection()
@@ -3912,7 +3948,7 @@ class StudentManager(PageBase):
         menu = tk.Menu(self.tree, tearoff=0)
         menu.add_command(label="查看详情", command=self._details)
         menu.add_command(label="修改学生信息", command=self._edit_student)
-        menu.add_command(label="重置机器凭证", command=self._reset)
+        menu.add_command(label="清除学生登录", command=self._reset)
         menu.add_separator()
         menu.add_command(label="刷新学生机", command=self.main.refresh_all)
         menu.tk_popup(event.x_root, event.y_root)
@@ -3942,21 +3978,20 @@ class StudentManager(PageBase):
         if not student or self.app.busy:
             return
         hostname = student.get("hostname") or ""
-        if not mb.askyesno("重置机器凭证",
-                           f"确定重置「{hostname}」的机器凭证吗？\n"
-                           "重置后该机现有凭证会立即失效。",
+        if not mb.askyesno("清除学生登录",
+                           f"确定清除「{hostname}」的学生登录吗？\n清除后需重新登录才能进入考试。",
                            parent=self.main.root):
             return
 
         def success(result):
             if result.get("ok"):
-                self.main.after_change(f"已重置 {hostname} 的机器凭证")
+                self.main.after_change(f"已清除 {hostname} 的学生登录")
             else:
-                self.main.show_failure(result, "重置失败")
+                self.main.show_failure(result, "清除失败")
 
         self.main.task(lambda: self.api.reset_student_token(hostname), success,
                        controls=self.action_controls(),
-                       busy_text="正在重置学生机凭证…")
+                       busy_text="正在清除学生登录…")
 
     def _details(self):
         student = self._selected()
@@ -4072,10 +4107,10 @@ class ScoresWindow:
 
     def _populate(self, result):
         self.tree.delete(*self.tree.get_children())
-        for row in result.get("rows") or []:
-            self.tree.insert("", "end", iid=str(row.get("participant_id") or
-                                                 row.get("hostname") or len(
-                                                     self.tree.get_children())),
+        for index, row in enumerate(result.get("rows") or []):
+            iid = str(row.get("participant_id") or
+                      f"host-{row.get('hostname') or index}-{index}")
+            self.tree.insert("", "end", iid=iid,
                              values=(
                                  row.get("seat") or "—", row.get("name") or "—",
                                  row.get("hostname") or "—", row.get("ip") or "—",

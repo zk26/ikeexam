@@ -81,6 +81,8 @@ class WordGrader(BaseGrader):
     def check_font(self, r):
         """字体/字号/加粗/斜体/下划线/颜色"""
         exp = r.get("expect", {})
+        if "color" in exp and self._norm_color(exp["color"]) is None:
+            return 0, "颜色规则配置错误：缺少期望颜色"
         runs = self._runs(r)
         if not runs:
             return 0, "未找到指定段落"
@@ -170,9 +172,26 @@ class WordGrader(BaseGrader):
             if "line_spacing" in exp:
                 got = fmt.line_spacing
                 want = exp["line_spacing"]
-                if not self._near(got, want, 0.1):
+                # 数字表示倍数；带 pt/磅单位（或 value/unit 字典）表示固定行距。
+                fixed = isinstance(want, dict)
+                if fixed:
+                    unit = str(want.get("unit", "pt")).lower()
+                    want = want.get("value")
+                    fixed = unit in ("pt", "磅")
+                else:
+                    want_text = str(want).strip().lower()
+                    fixed = want_text.endswith(("pt", "磅"))
+                    if fixed:
+                        want = want_text[:-2] if want_text.endswith("pt") else want_text[:-1]
+                if fixed:
+                    got_value = got.pt if hasattr(got, "pt") else None
+                    want_value = _size_to_pt(want)
+                else:
+                    got_value = got if isinstance(got, (int, float)) else None
+                    want_value = float(want)
+                if not self._near(got_value, want_value, 0.1):
                     good = False
-                    msgs.append(f"行距 {got}≠{want}")
+                    msgs.append(f"行距 {got_value}≠{want_value}")
 
             if good:
                 ok += 1
@@ -192,10 +211,10 @@ class WordGrader(BaseGrader):
             h = sec.page_height.cm if sec.page_height else None
             if "width" in exp and not self._near(w, float(exp["width"]), 0.3):
                 good = False
-                msgs.append(f"宽 {round(w,1)}≠{exp['width']}cm")
+                msgs.append(f"宽 {round(w, 1) if w is not None else None}≠{exp['width']}cm")
             if "height" in exp and not self._near(h, float(exp["height"]), 0.3):
                 good = False
-                msgs.append(f"高 {round(h,1)}≠{exp['height']}cm")
+                msgs.append(f"高 {round(h, 1) if h is not None else None}≠{exp['height']}cm")
 
         if "orientation" in exp:
             want = str(exp["orientation"]).upper()
@@ -219,13 +238,15 @@ class WordGrader(BaseGrader):
         """文本包含 / 不包含"""
         full = self.doc.element.body.xml
         text = "\n".join(p.text for p in self.doc.paragraphs)
+        normalized = self._normalize_text(text)
         if "contains" in r:
-            hit = all(k in text for k in r["contains"]) if isinstance(r["contains"], list) \
-                else r["contains"] in text
+            keys = r["contains"] if isinstance(r["contains"], list) else [r["contains"]]
+            hit = all(self._normalize_text(k) in normalized for k in keys)
             return (r.get("score", 0), "符合") if hit else (0, f"缺少文字: {r['contains']}")
         if "not_contains" in r:
             bad = r["not_contains"]
-            return (0, f"仍包含: {bad}") if bad in text else (r.get("score", 0), "符合")
+            return (0, f"仍包含: {bad}") if self._normalize_text(bad) in normalized \
+                else (r.get("score", 0), "符合")
         return 0, "未配置 contains / not_contains"
 
     def check_heading(self, r):
@@ -269,7 +290,8 @@ class WordGrader(BaseGrader):
         part = sec.header if where == "header" else sec.footer
         text = "\n".join(p.text for p in part.paragraphs) if part else ""
         want = r.get("contains")
-        return (r.get("score", 0), "符合") if want in text else (0, f"页{where}内容不符")
+        hit = self._normalize_text(want) in self._normalize_text(text)
+        return (r.get("score", 0), "符合") if hit else (0, f"页{where}内容不符")
 
     def check_image(self, r):
         """图片数量"""

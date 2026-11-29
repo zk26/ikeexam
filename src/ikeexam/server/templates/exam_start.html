@@ -38,11 +38,7 @@
              style="width:260px" placeholder="例如：高一（3）班"
              autocomplete="off">
     </div>
-    <p class="muted" style="margin:-6px 0 16px 0">
-      学生交上来的答卷会按班级归档到服务器的
-      <code>uploads/ikee_Exam/班级/</code> 里，方便按班整理和打包下载。
-      同一个班连考几场就都填同一个班级名。
-    </p>
+    <p class="muted" style="margin:-6px 0 16px 0">答卷按班级归档。</p>
 
     <label style="display:flex;align-items:flex-start;gap:10px;margin:0 0 18px;
                   padding:12px 14px;border:2px solid var(--navy);border-radius:12px;
@@ -51,7 +47,7 @@
              {% if exam.passwordless %}checked{% endif %}
              style="width:20px;height:20px;flex:none;margin-top:2px">
       <span><b>免密码考试</b><br>
-        <span class="muted">按 IP 自动识别学生，学生端直接进入考试，无需填写姓名和座位。</span>
+        <span class="muted">按 IP 识别，免填姓名和座位。</span>
       </span>
     </label>
 

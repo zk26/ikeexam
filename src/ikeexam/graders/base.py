@@ -157,10 +157,16 @@ class BaseGrader(ABC):
 
     # ---------- 工具方法 ----------
     @staticmethod
-    def _first_para_contains(paragraphs, text, ran=None):
-        """找到首个包含指定文字的段落索引"""
+    def _normalize_text(text):
+        """定位关键词与文档正文采用相同的空白归一化规则。"""
+        return "".join(str(text or "").split())
+
+    @classmethod
+    def _first_para_contains(cls, paragraphs, text, ran=None):
+        """找到首个包含指定文字的段落索引（忽略空白差异）"""
+        key = cls._normalize_text(text)
         for i, p in enumerate(paragraphs):
-            if text in p.text:
+            if key in cls._normalize_text(p.text):
                 if ran is None or i in ran:
                     return i
         return None
@@ -171,6 +177,8 @@ class BaseGrader(ABC):
         if v is None:
             return None
         v = str(v).strip().lstrip("#").upper()
+        if not v:
+            return None
         named = {
             "黑色": "000000", "红色": "FF0000", "橙色": "FF8C00",
             "黄色": "FFFF00", "绿色": "008000", "蓝色": "0000FF",

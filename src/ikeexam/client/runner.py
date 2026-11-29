@@ -318,9 +318,19 @@ def fill_blanks(code, answers):
     """
     import re
     out = str(code or "")
-    for a in answers:
-        out = re.sub(r"_{4,}", lambda m: (a if a.strip() else m.group(0)),
-                     out, count=1)
+    blanks = []
+
+    def stash(match):
+        blanks.append(match.group(0))
+        return f"\x00IKE_EXAM_BLANK_{len(blanks) - 1}\x00"
+
+    # 先把原模板中的空位换成哨兵，再一次性回填；答案里的下划线不会被再次匹配。
+    out = re.sub(r"_{4,}", stash, out)
+    for index, answer in enumerate(answers[:len(blanks)]):
+        if str(answer or "").strip():
+            out = out.replace(f"\x00IKE_EXAM_BLANK_{index}\x00", str(answer), 1)
+    for index, blank in enumerate(blanks):
+        out = out.replace(f"\x00IKE_EXAM_BLANK_{index}\x00", blank, 1)
     return out
 
 

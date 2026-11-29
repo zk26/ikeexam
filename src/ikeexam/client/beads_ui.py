@@ -310,17 +310,26 @@ class BeadPanel(tk.Frame, AutoSaveMixin):
         body.pack(fill="both", expand=True, padx=12, pady=6)
         self._build_side_panel(body)
 
-        self.cell = 22
-        size = self.n * self.cell
-        self.canvas = tk.Canvas(body, width=size, height=size, bg="white",
-                                highlightthickness=2,
-                                highlightbackground=LINE, cursor="crosshair")
-        self.canvas.pack(side="left", expand=True)
+        self.cell = self._fit_cell(600, 600)
+        board_wrap = tk.Frame(body, bg=BG)
+        board_wrap.pack(side="left", fill="both", expand=True)
+        xsb = tk.Scrollbar(board_wrap, orient="horizontal")
+        ysb = tk.Scrollbar(board_wrap, orient="vertical")
+        self.canvas = tk.Canvas(
+            board_wrap, width=self.n * self.cell, height=self.n * self.cell,
+            bg="white", highlightthickness=2, highlightbackground=LINE,
+            cursor="crosshair", xscrollcommand=xsb.set, yscrollcommand=ysb.set)
+        xsb.config(command=self.canvas.xview)
+        ysb.config(command=self.canvas.yview)
+        ysb.pack(side="right", fill="y")
+        xsb.pack(side="bottom", fill="x")
+        self.canvas.pack(side="left", fill="both", expand=True)
         self.canvas.bind("<Button-1>", self._press)
         self.canvas.bind("<B1-Motion>", self._drag_paint)
         self.canvas.bind("<ButtonRelease-1>", self._release)
         self.canvas.bind("<Button-3>", self._erase_at_event)
         self.canvas.bind("<Control-z>", lambda e: self._undo())
+        self.canvas.bind("<Configure>", self._resize_grid)
         self._draw_grid()
 
         self.status = tk.Label(self, text="", bg=BG, fg=GRAY, font=(FONT, 11))
@@ -470,9 +479,20 @@ class BeadPanel(tk.Frame, AutoSaveMixin):
             b.config(relief=("sunken" if cc == c else "solid"))
 
     # ---------- 画布 ----------
+    def _fit_cell(self, width, height):
+        """大窗口放大格子，小窗口缩小；最小 8px 时用滚动条兜底。"""
+        return max(8, min(28, (min(width, height) - 4) // self.n))
+
+    def _resize_grid(self, event):
+        cell = self._fit_cell(event.width, event.height)
+        if cell != self.cell:
+            self.cell = cell
+            self._draw_grid()
+
     def _draw_grid(self):
         cv = self.canvas
         cv.delete("all")
+        cv.config(scrollregion=(0, 0, self.n * self.cell, self.n * self.cell))
         self.cell_items = []
         for r in range(self.n):
             row_items = []
@@ -490,7 +510,9 @@ class BeadPanel(tk.Frame, AutoSaveMixin):
         self.canvas.itemconfig(it, fill=col, outline="#94a3b8")
 
     def _cell_at(self, e):
-        c, r = e.x // self.cell, e.y // self.cell
+        # canvasx/canvasy 把滚动偏移算进去，滚动画布后仍能点中正确格子。
+        c = int(self.canvas.canvasx(e.x) // self.cell)
+        r = int(self.canvas.canvasy(e.y) // self.cell)
         if 0 <= r < self.n and 0 <= c < self.n:
             return r, c
         return None

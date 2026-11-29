@@ -960,7 +960,7 @@ def _migrate():
                        r["id"]))
             seq_by_date[dstr] += 1
     except Exception:
-        pass
+        logging.exception("老考试编号迁移失败")
     # 编号唯一（空编号按部分索引放过），防止并发建考试撞号
     try:
         c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_exam_code "
@@ -1152,7 +1152,7 @@ def _migrate():
                 c.execute("INSERT OR IGNORE INTO command_targets(command_id,hostname) VALUES(?,?)",
                           (cmd["id"], host))
     except Exception:
-        pass
+        logging.exception("旧命令目标迁移失败")
     try:
         c.execute("CREATE INDEX IF NOT EXISTS idx_ta_participant "
                   "ON theory_answers(exam_id, participant_id)")
@@ -1175,23 +1175,32 @@ def _migrate_student_id(new_id, mac, source_ip=""):
     """
     if not mac or not source_ip:
         return
-    c = conn()
-    old = c.execute("""SELECT hostname, exam_id FROM students
-                       WHERE mac=? AND hostname<>? AND ip=?""",
-                    (mac, new_id, source_ip)).fetchone()
-    if not old:
-        c.close()
-        return
-    old_host = old["hostname"]
-    eid = old["exam_id"]
-    c.execute("UPDATE OR IGNORE students SET hostname=? WHERE hostname=?",
-              (new_id, old_host))
-    for tbl in ("theory_answers", "submissions", "typing_results", "drawing_submissions"):
-        c.execute(f"UPDATE {tbl} SET hostname=? WHERE hostname=? "
-                  f"AND (exam_id=? OR exam_id IS NULL)",
-                  (new_id, old_host, eid))
-    c.commit()
-    c.close()
+    with _transaction() as c:
+        old = c.execute("""SELECT hostname, exam_id FROM students
+                           WHERE mac=? AND hostname<>? AND ip=?""",
+                        (mac, new_id, source_ip)).fetchone()
+        if not old:
+            return
+        # 新标识已被另一台机器占用时绝不能覆盖或把两份答卷合并。
+        conflict = c.execute("SELECT 1 FROM students WHERE hostname=?",
+                             (new_id,)).fetchone()
+        if conflict:
+            logging.warning("学生标识迁移冲突，已跳过: %s -> %s", old["hostname"], new_id)
+            return
+        old_host = old["hostname"]
+        eid = old["exam_id"]
+        for tbl in ("theory_answers", "submissions", "typing_results", "drawing_submissions"):
+            if c.execute(f"SELECT 1 FROM {tbl} WHERE hostname=? "
+                         f"AND (exam_id=? OR exam_id IS NULL) LIMIT 1",
+                         (new_id, eid)).fetchone():
+                logging.warning("学生标识迁移存在答卷冲突，已跳过: %s -> %s", old_host, new_id)
+                return
+        c.execute("UPDATE students SET hostname=? WHERE hostname=?",
+                  (new_id, old_host))
+        for tbl in ("theory_answers", "submissions", "typing_results", "drawing_submissions"):
+            c.execute(f"UPDATE {tbl} SET hostname=? WHERE hostname=? "
+                      f"AND (exam_id=? OR exam_id IS NULL)",
+                      (new_id, old_host, eid))
 
 
 def _upsert_student(c, hostname, ip, mac, name=None, seat=None):
@@ -1454,28 +1463,26 @@ def roster_check(exam_id, name, seat="", ip="", passwordless=False):
 
 
 def heartbeat(hostname, status=None, progress=None):
-    c = conn()
-    fields = ["last_seen=?"]
-    values = [now()]
-    if status:
-        fields.append("status=?")
-        values.append(str(status))
-    if isinstance(progress, dict):
-        clean = {}
-        for key in ("current_question", "question_total", "theory_answered",
-                    "practice_index", "practice_total"):
-            try:
-                clean[key] = max(0, int(progress.get(key, 0)))
-            except (TypeError, ValueError):
-                clean[key] = 0
-        clean["section"] = str(progress.get("section") or "")[:40]
-        clean["current_task"] = str(progress.get("current_task") or "")[:40]
-        fields.append("progress_json=?")
-        values.append(json.dumps(clean, ensure_ascii=False))
-    values.append(hostname)
-    c.execute(f"UPDATE students SET {', '.join(fields)} WHERE hostname=?", values)
-    c.commit()
-    c.close()
+    with _transaction() as c:
+        fields = ["last_seen=?"]
+        values = [now()]
+        if status:
+            fields.append("status=?")
+            values.append(str(status))
+        if isinstance(progress, dict):
+            clean = {}
+            for key in ("current_question", "question_total", "theory_answered",
+                        "practice_index", "practice_total"):
+                try:
+                    clean[key] = max(0, int(progress.get(key, 0)))
+                except (TypeError, ValueError):
+                    clean[key] = 0
+            clean["section"] = str(progress.get("section") or "")[:40]
+            clean["current_task"] = str(progress.get("current_task") or "")[:40]
+            fields.append("progress_json=?")
+            values.append(json.dumps(clean, ensure_ascii=False))
+        values.append(hostname)
+        c.execute(f"UPDATE students SET {', '.join(fields)} WHERE hostname=?", values)
 
 
 def list_students():
@@ -1711,7 +1718,7 @@ def _remove_managed_file(path):
             return
         if os.path.isfile(real):
             os.remove(real)
-    except (OSError, ValueError, TypeError):
+    except (ImportError, OSError, ValueError, TypeError):
         pass
 
 
@@ -1720,10 +1727,9 @@ def _write_window_open(c, exam_id, hostname, participant_id):
     if not ex:
         return False
     ts = now()
-    if ex["status"] in ("running", "paused"):
+    if ex["status"] == "running":
         start = ex["start_at"] or ex["phase_at"] or ts
-        end = ex["paused_at"] if ex["status"] == "paused" and ex["paused_at"] else ts
-        return float(ex["duration"] or 0) * 60 - (float(end) - float(start)) > 0
+        return float(ex["duration"] or 0) * 60 - (ts - float(start)) > 0
     if ex["status"] == "stopped":
         if not ex["stop_at"] or ts > float(ex["stop_at"]) + FINAL_SUBMIT_GRACE_SECONDS:
             return False
@@ -2420,11 +2426,21 @@ def _import_question_batch(c, items):
                                       "blank", "code", "drag"):
                 skip += 1
                 continue
-            dup = c.execute(
-                """SELECT 1 FROM questions WHERE stem=? AND qtype=?
-                   AND answer=? AND COALESCE(owner_exam_id,0)=0 LIMIT 1""",
+            options = q.get("options", [])
+            candidates = c.execute(
+                """SELECT options FROM questions WHERE stem=? AND qtype=?
+                   AND answer=? AND COALESCE(owner_exam_id,0)=0""",
                 (q.get("stem", ""), q["qtype"],
-                 str(q.get("answer", "")).strip())).fetchone()
+                 str(q.get("answer", "")).strip())).fetchall()
+            dup = False
+            for candidate in candidates:
+                try:
+                    existing = json.loads(candidate["options"] or "[]")
+                except (TypeError, json.JSONDecodeError):
+                    existing = candidate["options"]
+                if existing == options:
+                    dup = True
+                    break
             if dup:
                 skip += 1
                 continue
@@ -2851,8 +2867,7 @@ def save_typing_report(exam_id, hostname, reports, participant_id=0,
                        AND excluded.elapsed_ms>=typing_results.elapsed_ms
                        AND excluded.progress>=typing_results.progress
                        AND excluded.hits>=typing_results.hits
-                       AND excluded.typed>=typing_results.typed
-                       AND excluded.correct_chars>=typing_results.correct_chars)
+                       AND excluded.typed>=typing_results.typed)
             """, (exam_id, hostname, task,
                   _i(r.get("progress")), _i(r.get("total")),
                   _i(r.get("hits")), _i(r.get("typed")),
@@ -2902,7 +2917,7 @@ def typing_board(exam_id, allowed_tasks=None):
         out.append({
             "participant_id": p["id"], "hostname": h,
             "name": p.get("name") or "", "seat": p.get("seat") or "",
-            "online": bool(p.get("last_seen") and now - p["last_seen"] < 10),
+            "online": bool(p.get("last_seen") and now - p["last_seen"] < ONLINE_TIMEOUT),
             "tasks": tasks, "updated_at": updated,
         })
 
@@ -3133,8 +3148,14 @@ def exam_tasks(exam_id):
     c.close()
     out = []
     for row in rows:
+        snapshot = None
         if row["snapshot_json"]:
-            out.append(_practice_row(json.loads(row["snapshot_json"])))
+            try:
+                snapshot = json.loads(row["snapshot_json"])
+            except (TypeError, ValueError):
+                snapshot = None
+        if isinstance(snapshot, dict):
+            out.append(_practice_row(snapshot))
         elif row["id"] is not None:
             out.append(_practice_row(row))
     return out
@@ -3146,12 +3167,12 @@ def add_task_to_exam(exam_id, pid):
         row = c.execute("SELECT * FROM practice_questions WHERE id=?", (pid,)).fetchone()
         if not row:
             return False
-        have = c.execute("SELECT COUNT(*) FROM exam_practice WHERE exam_id=?",
-                         (exam_id,)).fetchone()[0]
+        qorder = c.execute("SELECT COALESCE(MAX(qorder), -1) + 1 FROM exam_practice WHERE exam_id=?",
+                           (exam_id,)).fetchone()[0]
         snapshot = json.dumps(dict(row), ensure_ascii=False, default=str)
         c.execute("""INSERT OR IGNORE INTO exam_practice
                      (exam_id,practice_id,qorder,snapshot_json)
-                     VALUES(?,?,?,?)""", (exam_id, pid, have, snapshot))
+                     VALUES(?,?,?,?)""", (exam_id, pid, qorder, snapshot))
     ensure_practice_type(exam_id)
     _sync_exam_legacy(exam_id)
     return True
@@ -3484,8 +3505,10 @@ def judge(question, student_answer, cancel_event=None):
             return _norm_text(s).strip("。．.,，、；;：:！!？?…—")
         want = [{_nb(a) for a in alts} for alts in split_blanks(question["answer"])]
         got = [_nb(x) for x in str(student_answer or "").split(BLANK_SEP)]
-        if not want or len(got) != len(want):
+        if not want:
             return (0, 0)
+        # 短答案按空位补齐；多填的尾项不参与对齐，避免旧客户端少传空项时整题零分。
+        got = (got + [""] * len(want))[:len(want)]
         hit = sum(1 for alts, g in zip(want, got) if g and g in alts)
         return (1 if hit == len(want) else 0,
                 round(score * hit / len(want), 2))
@@ -3545,7 +3568,7 @@ def rejudge_code_answers(exam_id):
     c = conn()
     try:
         rows = c.execute(
-            "SELECT id, question_id, answer FROM theory_answers WHERE exam_id=?",
+            "SELECT id, question_id, answer, version FROM theory_answers WHERE exam_id=?",
             (exam_id,)).fetchall()
     finally:
         c.close()
@@ -3560,15 +3583,22 @@ def rejudge_code_answers(exam_id):
         correct, got = judge(q, r["answer"], cancel_event=cancel_event)
         if cancel_event.is_set():
             raise RuntimeError("重判已取消或考试状态已变化")
-        judged.append((correct, got, r["id"]))
+        judged.append((correct, got, r["id"], r["version"], r["answer"]))
+    updated = 0
+    correct_n = 0
     with _transaction() as c:
         ex = c.execute("SELECT status FROM exams WHERE id=?", (exam_id,)).fetchone()
         if cancel_event.is_set() or not ex or ex["status"] not in ("running", "paused"):
             raise RuntimeError("重判已取消或考试状态已变化")
-        c.executemany("UPDATE theory_answers SET correct=?, got=? WHERE id=?",
-                      judged)
+        for correct, got, answer_id, version, answer in judged:
+            cur = c.execute("""UPDATE theory_answers SET correct=?, got=?
+                               WHERE id=? AND version=? AND answer=?""",
+                            (correct, got, answer_id, version, answer))
+            if cur.rowcount:
+                updated += 1
+                correct_n += int(bool(correct))
     invalidate()
-    return len(judged), sum(1 for correct, _, _ in judged if correct)
+    return updated, correct_n
 
 
 def save_theory_answer(exam_id, hostname, qid, answer, participant_id=0, version=0):
@@ -3993,8 +4023,9 @@ def practice_full_of(exam_id):
             except Exception:
                 pass
         return round(tot, 2)
-    subs = [s for s in list_submissions(exam_id) if s["full"]]
-    return subs[0]["full"] if subs else 0
+    fulls = [float(s["full"]) for s in list_submissions(exam_id) if s["full"]]
+    # 历史考试可能保留不同任务的旧满分；取最大值可避免列表顺序改变总满分。
+    return round(max(fulls), 2) if fulls else 0
 
 
 def full_report(exam_id):
@@ -4010,6 +4041,25 @@ def full_report(exam_id):
             legacy_by_host.setdefault(s["hostname"], []).append(s)
     tf = exam_theory_full(exam_id)
     stu_now = {s["hostname"]: s for s in list_students()}
+    # 一次取出本场理论成绩，避免 full_report 为每位参与者各查一次。
+    theory_totals = {}
+    c = conn()
+    try:
+        theory_rows = c.execute("""SELECT a.hostname, a.participant_id, a.got
+                                   FROM theory_answers a
+                                   JOIN exam_questions eq
+                                     ON eq.exam_id=a.exam_id AND eq.question_id=a.question_id
+                                   WHERE a.exam_id=?""", (exam_id,)).fetchall()
+    finally:
+        c.close()
+    for r in theory_rows:
+        host = r["hostname"]
+        pid = int(r["participant_id"] or 0)
+        for key in ((host, None), (host, pid)):
+            total, count = theory_totals.get(key, (0.0, 0))
+            theory_totals[key] = (total + float(r["got"] or 0), count + 1)
+    theory_totals = {key: (round(total, 2), count)
+                     for key, (total, count) in theory_totals.items()}
 
     parts = participants_for(exam_id)
     named_counts = {}
@@ -4017,6 +4067,7 @@ def full_report(exam_id):
         if (p["name"] or "").strip():
             named_counts[p["hostname"]] = named_counts.get(p["hostname"], 0) + 1
     participant_status = {p["id"]: p.get("status") for p in parts}
+    participant_by_id = {p["id"]: p for p in parts}
     people, seen = [], set()
     for p in parts:
         nm = (p["name"] or "").strip()
@@ -4047,8 +4098,7 @@ def full_report(exam_id):
     for pid in evidence_pids:
         if any(p["participant_id"] == pid for p in people):
             continue
-        r = c.execute("SELECT * FROM exam_participants WHERE id=? AND exam_id=?",
-                      (pid, exam_id)).fetchone()
+        r = participant_by_id.get(pid)
         if r:
             people.append({"participant_id": pid, "hostname": r["hostname"],
                            "name": (r["name"] or "").strip(),
@@ -4133,14 +4183,14 @@ def full_report(exam_id):
         if use_legacy and h not in legacy_claimed:
             group = group + legacy_by_host.get(h, [])
             legacy_claimed.add(h)
-        ts, tn = theory_score(exam_id, h, pid)
+        ts, tn = theory_totals.get((h, pid), (0, 0))
         if not pid:
             if h in legacy_theory_hosts:
-                ts, tn = theory_score(exam_id, h)
+                ts, tn = theory_totals.get((h, 0), (0, 0))
                 legacy_theory_claimed.add(h)
         elif not tn and h in legacy_theory_hosts and h not in legacy_theory_claimed \
                 and named_counts.get(h, 0) <= 1:
-            ts, tn = theory_score(exam_id, h)
+            ts, tn = theory_totals.get((h, None), (0, 0))
             legacy_theory_claimed.add(h)
         graded = [s for s in group if s["score"] is not None]
         practice = round(sum(s["score"] or 0 for s in graded), 2) if graded else None

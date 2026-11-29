@@ -285,7 +285,7 @@ check("编辑页不保留考试级文件名输入",
       and re.search(r'<label[^>]*>\s*保存文件名\s*</label>', ed) is None)
 check("基本设置只有一个总时长",
       ed.count('name="duration"') == 1 and 'name="theory_duration"' not in ed
-      and "考试总时长（分钟）" in ed and "理论题、实操题共用" in ed)
+      and "考试总时长（分钟）" in ed and "理论与实操共用倒计时" in ed)
 _initial_row = re.search(r'<tr[^>]*data-qid="%s"[^>]*>.*?</tr>' % single_qs[0]["id"],
                          ed, re.S)
 check("题库复选框初始反映本场已选题",
@@ -615,13 +615,14 @@ check("按 hostname 反查不到（身份已换成 client_id）",
 # 老数据迁移：以前用机器名记账，按 MAC 迁到新的 client_id
 db.upsert_student("OLD-PC", "10.0.0.9", "99:88:77:66:55:44",
                   name="老机器", seat="09")
-api.post("/api/hello", json={
+_migrate_resp = api.post("/api/hello", json={
     "hostname": "OLD-PC", "client_id": "PC-998877665544",
-    "mac": "99:88:77:66:55:44", "name": "老机器", "seat": "09"},
+    "mac": "99:88:77:66:55:44", "name": "老机器", "seat": "99"},
     environ_base={"REMOTE_ADDR": "10.0.0.9"})
 check("老记录按 MAC 迁到新身份",
       db.get_student("PC-998877665544") is not None
-      and db.get_student("OLD-PC") is None)
+      and db.get_student("OLD-PC") is None,
+      f"{_migrate_resp.status_code} {_migrate_resp.get_json()}")
 # 统计只数本场考试的学生（不再把历史机器全算上）
 db.bind_exam(eid4)
 _st = db.stats(eid4)
@@ -710,16 +711,16 @@ check("追加会去重", _r19f.get("ok") and _r19f.get("added") == 1
       and _r19f.get("count") == 1, str(_r19f))
 # 学生端不再绑定机器：换人登录就是新身份（名单里放两个学生）
 api2.post(f"/exam/{eid5}/roster", headers={"X-CSRF-Token": _tok},
-          json={"text": "先来的,01\n后来的,02", "mode": "replace"})
+          json={"text": "先来的,91\n后来的,92", "mode": "replace"})
 _r19g = api.post("/api/hello", json={
     "hostname": "SWAP-PC", "client_id": "PC-SWAP00000001",
-    "mac": "SW:AP:00:00:00:01", "name": "先来的", "seat": "01",
+    "mac": "SW:AP:00:00:00:01", "name": "先来的", "seat": "91",
     "fresh_login": True}).get_json()
 check("第一个学生登录", _r19g.get("ok") and
       (_r19g.get("student") or {}).get("name") == "先来的", str(_r19g)[:120])
 _r19h = api.post("/api/hello", headers={"X-Exam-Token": _r19g.get("token", "")},
                  json={"hostname": "SWAP-PC", "client_id": "PC-SWAP00000001",
-                       "mac": "SW:AP:00:00:00:01", "name": "后来的", "seat": "02",
+                       "mac": "SW:AP:00:00:00:01", "name": "后来的", "seat": "92",
                        "fresh_login": True}).get_json()
 check("换学生登录 → 用新身份（不做机器绑定）",
       (_r19h.get("student") or {}).get("name") == "后来的",
@@ -750,7 +751,7 @@ if _rx.status_code == 200:
 _ed20 = api2.get(f"/exam/{eid2}").get_data(as_text=True)
 check("配置页有「本场学生名单」设置",
       'id="rosterText"' in _ed20 and "本场学生名单" in _ed20)
-check("名单区说明了「姓名必须在名单里」", "姓名必须在这个名单里" in _ed20)
+check("名单区说明了「姓名必须在名单里」", "姓名须在名单内" in _ed20)
 
 print()
 if FAIL:

@@ -11,6 +11,7 @@ import os
 import re
 import secrets
 import sys
+import tempfile
 import threading
 import time
 import uuid
@@ -81,6 +82,19 @@ def _safe_name(name, fallback=""):
     s = "".join(ch for ch in str(name or "")
                 if ch not in r'\/:*?"<>|' and ord(ch) > 31 and ord(ch) != 127)
     return s.strip().strip(".") or fallback
+
+
+def _unique_material_name(filename, fallback="material"):
+    """保留首次上传文件名；冲突时追加唯一后缀，绝不覆盖旧素材。"""
+    safe = _safe_name(filename, fallback)
+    dest = os.path.join(MATERIAL_DIR, safe)
+    if not os.path.exists(dest):
+        return safe
+    stem, ext = os.path.splitext(safe)
+    while True:
+        candidate = f"{stem}_{uuid.uuid4().hex[:8]}{ext}"
+        if not os.path.exists(os.path.join(MATERIAL_DIR, candidate)):
+            return candidate
 
 
 def _valid_office_upload(upload):
@@ -336,8 +350,8 @@ def _student_auth(d=None):
 
 def _student_write_allowed(ex):
     """考试进行中可写；老师收卷后给客户端 5 分钟完成最终上传。"""
-    if ex.get("status") in ("running", "paused"):
-        remaining = db.phase_remaining(ex["id"], include_paused=True)
+    if ex.get("status") == "running":
+        remaining = db.phase_remaining(ex["id"])
         return remaining is not None and remaining > 0
     if ex.get("status") != "stopped":
         return False
@@ -345,6 +359,146 @@ def _student_write_allowed(ex):
         return time.time() <= float(ex.get("stop_at") or 0) + FINAL_SUBMIT_GRACE_SECONDS
     except (TypeError, ValueError):
         return False
+
+
+_STUDENT_STATUS_RANK = {"idle": 0, "working": 1, "theory_done": 2, "submitted": 3}
+_CLIENT_STUDENT_STATUSES = {"idle", "working"}
+_theory_version_lock = threading.Lock()
+_last_theory_version = 0
+
+
+def _client_student_status(value):
+    """客户端只能上报待考/答题中；交卷状态由服务端接口推导。"""
+    value = str(value or "")
+    return value if value in _CLIENT_STUDENT_STATUSES else None
+
+
+def _monotonic_participant_status(c, eid, host, participant_id, status):
+    if not participant_id:
+        return
+    if status not in _STUDENT_STATUS_RANK:
+        c.execute("""UPDATE exam_participants SET last_seen=?
+                     WHERE id=? AND exam_id=? AND hostname=?""",
+                  (db.now(), int(participant_id), int(eid), host))
+        return
+    row = c.execute("""SELECT status FROM exam_participants
+                       WHERE id=? AND exam_id=? AND hostname=?""",
+                    (int(participant_id), int(eid), host)).fetchone()
+    if not row:
+        return
+    current = row["status"] if row["status"] in _STUDENT_STATUS_RANK else "idle"
+    if _STUDENT_STATUS_RANK[status] >= _STUDENT_STATUS_RANK[current]:
+        c.execute("""UPDATE exam_participants SET last_seen=?, status=?
+                     WHERE id=? AND exam_id=? AND hostname=?""",
+                  (db.now(), status, int(participant_id), int(eid), host))
+    else:
+        c.execute("""UPDATE exam_participants SET last_seen=?
+                     WHERE id=? AND exam_id=? AND hostname=?""",
+                  (db.now(), int(participant_id), int(eid), host))
+
+
+def _monotonic_student_status(c, host, status, exam_id=None):
+    if status not in _STUDENT_STATUS_RANK:
+        return
+    row = c.execute("SELECT status FROM students WHERE hostname=?", (host,)).fetchone()
+    if not row:
+        return
+    current = row["status"] if row["status"] in _STUDENT_STATUS_RANK else "idle"
+    if _STUDENT_STATUS_RANK[status] < _STUDENT_STATUS_RANK[current]:
+        return
+    if exam_id:
+        c.execute("UPDATE students SET status=?, exam_id=? WHERE hostname=?",
+                  (status, int(exam_id), host))
+    else:
+        c.execute("UPDATE students SET status=? WHERE hostname=?", (status, host))
+
+
+def _set_progress_status(eid, host, participant_id, status):
+    with db._transaction() as c:
+        _monotonic_participant_status(c, eid, host, participant_id, status)
+        _monotonic_student_status(c, host, status, eid)
+
+
+def _heartbeat_student(host, status=None, progress=None):
+    """记录心跳，同时白名单化并只升不降地更新学生状态。"""
+    status = _client_student_status(status)
+    with db._transaction() as c:
+        fields = ["last_seen=?"]
+        values = [db.now()]
+        if status:
+            row = c.execute("SELECT status FROM students WHERE hostname=?", (host,)).fetchone()
+            current = (row["status"] if row else "idle")
+            current = current if current in _STUDENT_STATUS_RANK else "idle"
+            if _STUDENT_STATUS_RANK[status] >= _STUDENT_STATUS_RANK[current]:
+                fields.append("status=?")
+                values.append(status)
+        if isinstance(progress, dict):
+            clean = {}
+            for key in ("current_question", "question_total", "theory_answered",
+                        "practice_index", "practice_total"):
+                try:
+                    clean[key] = max(0, int(progress.get(key, 0)))
+                except (TypeError, ValueError):
+                    clean[key] = 0
+            clean["section"] = str(progress.get("section") or "")[:40]
+            clean["current_task"] = str(progress.get("current_task") or "")[:40]
+            fields.append("progress_json=?")
+            values.append(json.dumps(clean, ensure_ascii=False))
+        values.append(host)
+        c.execute(f"UPDATE students SET {', '.join(fields)} WHERE hostname=?", values)
+
+
+def _next_theory_version():
+    """生成进程内单调、重启后不倒退的理论答案版本。"""
+    global _last_theory_version
+    with _theory_version_lock:
+        if not _last_theory_version:
+            c = db.conn()
+            try:
+                row = c.execute("SELECT COALESCE(MAX(version), 0) FROM theory_answers").fetchone()
+                _last_theory_version = int(row[0] or 0)
+            finally:
+                c.close()
+        _last_theory_version = max(time.time_ns(), int(_last_theory_version) + 1)
+        return _last_theory_version
+
+
+def _server_theory_versions(answers):
+    versions = {}
+    for qid in answers:
+        try:
+            qid = int(qid)
+        except (TypeError, ValueError):
+            continue
+        versions[str(qid)] = _next_theory_version()
+    return versions
+
+
+def _temporary_download(builder, download_name, mimetype=None):
+    """构建到唯一临时文件，响应关闭后清理，避免并发导出互相覆盖。"""
+    os.makedirs(EXAM_DIR, exist_ok=True)
+    fd, path = tempfile.mkstemp(prefix=".export-", suffix=os.path.splitext(download_name)[1],
+                                dir=EXAM_DIR)
+    os.close(fd)
+    try:
+        builder(path)
+        response = send_file(path, as_attachment=True, download_name=download_name,
+                             mimetype=mimetype)
+    except Exception:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+        raise
+
+    def _cleanup():
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+    response.call_on_close(_cleanup)
+    return response
 
 
 # ==================== 老师端登录保护 ====================
@@ -906,6 +1060,8 @@ def _question_payload(data, current=None):
     if qtype in ("single", "multi"):
         if len(opts) < 2:
             raise ValueError("选择题至少需要两个选项")
+        if len(opts) > 8:
+            raise ValueError("选择题最多支持 8 个选项")
         letters = set("ABCDEFGH"[:len(opts)])
         picked = {x.upper() for x in re.findall(r"[A-Za-z]", answer)} & letters
         if not picked or picked != {x.upper() for x in re.findall(r"[A-Za-z]", answer)}:
@@ -1182,6 +1338,9 @@ def admin_api_exam_create():
         "require_complete": int(bool(data.get("require_complete"))),
         "klass": data.get("klass", ""),
     })
+    if not eid:
+        app.logger.error("创建考试失败：db.create_exam 未返回考试 ID")
+        return _admin_fail("创建考试失败，请查看服务器日志", 500)
     try:
         _save_exam_config(eid, data, creating=True)
     except ValueError as exc:
@@ -1330,11 +1489,12 @@ def admin_api_exam_roster(eid):
     data = request.get_json(silent=True) or {}
     rows = _roster_rows(data.get("text", ""))
     if data.get("mode") == "append":
+        new_rows = rows
         have = {(r["name"], r["seat"], r.get("ip") or "")
                 for r in db.roster_of(eid)}
         rows = [(r["seat"], r["name"], r.get("ip") or "")
                 for r in db.roster_of(eid)]
-        rows += [(seat, name, ip) for seat, name, ip in _roster_rows(data.get("text", ""))
+        rows += [(seat, name, ip) for seat, name, ip in new_rows
                  if (name, seat, ip) not in have]
     db.set_roster(eid, rows)
     return jsonify({"ok": True, "count": len(db.roster_of(eid)), "roster": db.roster_text_of(eid)})
@@ -1399,6 +1559,7 @@ def admin_api_exam_material_upload(eid):
     safe = _safe_name(f.filename, "material" + ext)
     if safe in _practice_material_names(eid):
         return _admin_fail("该素材已属于本场实操题，无需重复添加到考试素材")
+    safe = _unique_material_name(safe, "material" + ext)
     dest = os.path.join(MATERIAL_DIR, safe)
     f.save(dest)
     files = json.loads(ex.get("materials") or "[]")
@@ -1436,7 +1597,7 @@ def admin_api_exam_start(eid):
     other = db.active_exam()
     if other and other["id"] != eid:
         return _admin_fail("请先结束其他考试")
-    ok, err, _warn = _exam_ready(eid)
+    ok, err, warning = _exam_ready(eid)
     if not ok:
         return _admin_fail(err)
     data = request.get_json(silent=True) or {}
@@ -1446,7 +1607,8 @@ def admin_api_exam_start(eid):
     ok, err = db.start_exam(eid, klass, bool(data.get("passwordless")))
     if not ok:
         return _admin_fail(err)
-    return jsonify({"ok": True, "exam": db.get_exam(eid)})
+    return jsonify({"ok": True, "exam": db.get_exam(eid),
+                    "warning": warning, "warnings": warning})
 
 
 @app.route("/admin_api/exam/<int:eid>/pause", methods=["POST"])
@@ -1635,11 +1797,17 @@ def admin_api_exam_regrade(eid):
     if ex["status"] == "stopped":
         return _admin_fail("已结束考试只能查看和导出")
     n = 0
-    for s in db.list_submissions(eid):
-        if s["saved_path"] and os.path.isfile(s["saved_path"]):
-            enqueue_grade(s["id"], s["saved_path"], db.checks_for_submission(ex, s),
-                          s["hostname"], eid, purpose="regrade")
-            n += 1
+    try:
+        for s in db.list_submissions(eid):
+            if s["saved_path"] and os.path.isfile(s["saved_path"]):
+                checks = db.checks_for_submission(ex, s)
+                if not isinstance(checks, list):
+                    raise ValueError("操作题评分规则格式损坏")
+                enqueue_grade(s["id"], s["saved_path"], checks,
+                              s["hostname"], eid, purpose="regrade")
+                n += 1
+    except (TypeError, ValueError) as exc:
+        return _admin_fail(f"操作题评分规则不可用：{exc}", 409)
     return jsonify({"ok": True, "count": n})
 
 
@@ -1920,6 +2088,15 @@ def _exam_save_as(ex, tasks=None):
     return _system_save_as(etype)
 
 
+def _exam_task_count(exam_id):
+    c = db.conn()
+    try:
+        return int(c.execute("SELECT COUNT(*) FROM exam_practice WHERE exam_id=?",
+                             (int(exam_id),)).fetchone()[0] or 0)
+    finally:
+        c.close()
+
+
 def _tasks_for(exam_id, host, participant_id=None):
     """
     这场考试的实操题清单（给某个学生看，带"这道交了没"）。
@@ -1983,9 +2160,55 @@ def _refresh_submission_status(eid, host, participant_id):
         return False
     complete = all(required)
     status = "submitted" if complete else "working"
-    db.set_student_status(host, status, eid)
-    db.touch_participant(eid, host, status, participant_id=participant_id)
+    _set_progress_status(eid, host, participant_id, status)
     return complete
+
+
+def _participant_identity_conflict(eid, host, name, seat):
+    """查询是否已有另一台机器占用同一姓名/座位身份。"""
+    name = (name or "").strip()
+    seat = (seat or "").strip()
+    if not name:
+        return None
+    c = db.conn()
+    try:
+        return c.execute("""SELECT hostname, name, seat FROM exam_participants
+                            WHERE exam_id=? AND hostname<>?
+                              AND ((name=? AND (seat=? OR seat='' OR ?=''))
+                                   OR (seat<>'' AND seat=?))
+                            ORDER BY id LIMIT 1""",
+                         (int(eid), host, name, seat, seat, seat)).fetchone()
+    finally:
+        c.close()
+
+
+def _claim_participant(eid, host, name, seat, ip="", status=None):
+    """事务内占用姓名+座位身份，并补写/更新本场参与快照。"""
+    name = (name or "").strip()
+    seat = (seat or "").strip()
+    if not name:
+        return 0
+    with db._transaction() as c:
+        ex = c.execute("SELECT status FROM exams WHERE id=?", (int(eid),)).fetchone()
+        if not ex or ex["status"] not in ("running", "paused"):
+            return 0
+        conflict = c.execute("""SELECT hostname FROM exam_participants
+                                WHERE exam_id=? AND hostname<>?
+                                  AND ((name=? AND (seat=? OR seat='' OR ?=''))
+                                       OR (seat<>'' AND seat=?))
+                                ORDER BY id LIMIT 1""",
+                             (int(eid), host, name, seat, seat, seat)).fetchone()
+        if conflict:
+            raise ValueError(f"姓名「{name}」和座位「{seat or '空'}」已被另一台机器占用")
+        pid = db._add_participant(c, eid, host, name, seat, ip)
+        if not pid:
+            return 0
+        c.execute("""UPDATE students SET participant_id=?, participant_exam_id=?
+                     WHERE hostname=?""", (int(pid), int(eid), host))
+        _monotonic_participant_status(c, eid, host, pid, status)
+        if status:
+            _monotonic_student_status(c, host, status, eid)
+        return pid
 
 
 def _write_participant(eid, host, status=None):
@@ -2012,10 +2235,9 @@ def _write_participant(eid, host, status=None):
     if not ok:
         return 0, msg
     if ex.get("status") == "stopped":
-        db.touch_participant(eid, host, status, participant_id=pid)
+        _set_progress_status(eid, host, pid, status)
         return pid, ""
-    pid = _mark_participant(eid, host, status)
-    return pid, "" if pid else "无法确认考生身份"
+    return _mark_participant(eid, host, status)
 
 
 def _participant_for_read(ex, host, stu):
@@ -2030,19 +2252,17 @@ def _participant_for_read(ex, host, stu):
 
 def _mark_participant(eid, host, status=None):
     """有作答证据了就补一笔参与名单，并返回本场参与者 ID。"""
+    stu = db.get_student(host) or {}
+    if not (stu.get("name") or "").strip():
+        return 0, "请先填写学生姓名"
     try:
-        stu = db.get_student(host) or {}
-        if not (stu.get("name") or "").strip():
-            return 0
-        pid = db.add_participant(eid, host, stu.get("name") or "",
+        pid = _claim_participant(eid, host, stu.get("name") or "",
                                  stu.get("seat") or "",
-                                 request.remote_addr or stu.get("ip") or "")
-        db.set_current_participant(host, eid, pid)
-        if status:
-            db.touch_participant(eid, host, status, participant_id=pid)
-        return pid
-    except Exception:
-        return 0
+                                 request.remote_addr or stu.get("ip") or "",
+                                 status=status)
+        return pid, "" if pid else "无法确认考生身份"
+    except ValueError as exc:
+        return 0, str(exc)
 
 
 @app.route("/api/hello", methods=["POST"])
@@ -2057,10 +2277,19 @@ def api_hello():
     seat = (d.get("seat") or "").strip()
     fresh_login = d.get("fresh_login") is True
     existing = db.get_student(host) or {}
+    supplied_token = _request_token(d)
+    has_token = bool(existing.get("token_hash"))
+    valid_token = bool(has_token and supplied_token
+                       and db.verify_student(host, supplied_token))
+    profile_correction = db.has_pending_command(host, "update_profile")
+    reissue_authorized = (valid_token or not has_token or db.was_logged_out(host))
+    if fresh_login and has_token and not reissue_authorized:
+        return jsonify({"ok": False, "session_expired": True,
+                        "msg": "重新签发登录凭证需要原登录凭证或教师重置"}), 403
     if not fresh_login:
         if ((not existing and db.was_logged_out(host))
                 or (existing and (not existing.get("token_hash")
-                                  or not db.verify_student(host, _request_token(d))))):
+                                  or not db.verify_student(host, supplied_token)))):
             return jsonify({"ok": False, "session_expired": True,
                             "msg": "登录状态已清除，请重新填写姓名和座位号"}), 403
     client_ip = request.remote_addr or ""
@@ -2068,7 +2297,6 @@ def api_hello():
     passwordless = bool(ex and ex.get("passwordless"))
     stopped_snapshot = None
     identity_change = False
-    profile_correction = db.has_pending_command(host, "update_profile")
     if ex and ex["status"] == "stopped":
         pid = db.current_participant(host, ex["id"])
         stopped_snapshot = db.participant_snapshot(ex["id"], pid)
@@ -2114,9 +2342,19 @@ def api_hello():
         return jsonify({"ok": False, "session_expired": True,
                         "msg": "考生身份已更换，请重新填写姓名和座位号"}), 403
 
+    if ex and ex["status"] in ("running", "paused"):
+        claim_name = ((existing.get("name") or "").strip()
+                      if profile_correction and existing else name)
+        claim_seat = ((existing.get("seat") or "")
+                      if profile_correction and existing else seat)
+        conflict = _participant_identity_conflict(ex["id"], host, claim_name, claim_seat)
+        if conflict:
+            return jsonify({"ok": False,
+                            "msg": f"姓名「{claim_name}」和座位「{claim_seat or '空'}」已被另一台机器占用"}), 409
+
     ok, msg, issued = db.register_student(
         host, client_ip, d.get("mac", ""),
-        name=name, seat=seat, token=_request_token(d),
+        name=name, seat=seat, token=supplied_token,
         preserve_profile=profile_correction, clear_participant=identity_change,
         allow_reissue=fresh_login, rotate_token=fresh_login or identity_change)
     if not ok:
@@ -2139,7 +2377,7 @@ def api_hello():
         if matched and (name != (matched.get("name") or "IP学生")
                         or seat != (matched.get("seat") or "")):
             return jsonify({"ok": False, "msg": "本机学生信息与免密码考试名单不一致"}), 403
-    db.heartbeat(host, d.get("status"))
+    _heartbeat_student(host, d.get("status"))
 
     if not ex:
         return jsonify({"ok": True, "exam": None, "phase": "idle",
@@ -2149,12 +2387,14 @@ def api_hello():
 
     phase = _exam_phase(ex)
     pid = db.current_participant(host, ex["id"]) if ex["status"] == "stopped" else 0
-    if ex["status"] in ("running", "paused"):
-        if name:
-            pid = db.add_participant(ex["id"], host, name, seat, client_ip)
-            db.touch_participant(ex["id"], host, d.get("status") or "idle",
-                                 participant_id=pid)
-        db.set_current_participant(host, ex["id"], pid)
+    if ex["status"] in ("running", "paused") and name:
+        try:
+            pid = _claim_participant(ex["id"], host, name, seat, client_ip,
+                                     status=_client_student_status(d.get("status")))
+        except ValueError as exc:
+            return jsonify({"ok": False, "msg": str(exc)}), 409
+        if not pid:
+            return jsonify({"ok": False, "msg": "无法确认考生身份"}), 409
     who = {"name": name, "seat": seat, "hostname": host, "ip": client_ip}
 
     cmds = db.fetch_commands(host, ex["id"], phase)
@@ -2254,7 +2494,7 @@ def api_poll():
         pid, msg = _participant_for_read(ex, host, _stu)
         if not pid:
             return jsonify({"ok": False, "msg": msg}), 403
-    db.heartbeat(host, request.args.get("status") or None, progress)
+    _heartbeat_student(host, request.args.get("status") or None, progress)
     phase = _exam_phase(ex)
     cmds = db.fetch_commands(host, ex["id"] if ex else None, phase)
     if pid:
@@ -2370,9 +2610,8 @@ def api_theory_submit():
     pid, msg = _write_participant(int(eid), host, "working")
     if not pid:
         return jsonify({"ok": False, "msg": msg}), 403
-    versions = d.get("versions") or d.get("answer_versions") or {}
-    if not isinstance(versions, dict):
-        return jsonify({"ok": False, "msg": "versions 格式不对"}), 400
+    # 版本号只由服务端生成，客户端传入的 versions/answer_versions 不参与覆盖判断。
+    versions = _server_theory_versions(answers)
     try:
         db.save_theory_answers(int(eid), host, answers, pid, versions=versions,
                                cancel_event=db.exam_cancel_event(int(eid)))
@@ -2400,7 +2639,6 @@ def api_theory_finish():
     pid, msg = _write_participant(eid, host, "theory_done")
     if not pid:
         return jsonify({"ok": False, "msg": msg}), 403
-    db.set_student_status(host, "theory_done", eid)
     score, n = db.theory_score(eid, host, pid)
     db.log(host, "info", f"理论题交卷，得分 {score}，作答 {n} 题")
     return jsonify({"ok": True, "score": score, "answered": n,
@@ -2538,6 +2776,8 @@ def api_upload():
         return jsonify({"ok": False, "msg": "考试未在进行或最终收卷时间已过，不能提交答卷"}), 403
     if ex["status"] != "stopped" and db.get_phase(eid) == "ended":
         return jsonify({"ok": False, "msg": "考试已结束，不能再提交答卷"}), 403
+    if _exam_task_count(eid) > 1 and not task_id:
+        return jsonify({"ok": False, "msg": "本场有多道操作题，提交时必须指定 task_id"}), 400
 
     # 机器令牌已验证，来源 IP 仅记录，不再作为唯一防伪手段。
     pid, msg = _write_participant(eid, host, "working")
@@ -2550,8 +2790,13 @@ def api_upload():
         task = db.get_practice(task_id)
         if not task:
             return jsonify({"ok": False, "msg": "这道操作题不存在"}), 400
-        checks_raw = json.dumps(task["checks"], ensure_ascii=False)
-        ex = dict(ex, checks=checks_raw)
+        try:
+            checks = db.checks_for_submission(ex, {"task_id": task_id})
+        except (TypeError, ValueError) as exc:
+            return jsonify({"ok": False, "msg": f"操作题评分规则不可用：{exc}"}), 409
+        if not isinstance(checks, list):
+            return jsonify({"ok": False, "msg": "操作题评分规则格式损坏"}), 409
+        ex = dict(ex, checks=json.dumps(checks, ensure_ascii=False))
         allowed_types = {str(task.get("etype") or "").lower()}
     else:
         allowed_types = {str(t).lower() for t in _practice_types_of(ex)}
@@ -2691,10 +2936,17 @@ def api_upload_empty():
         return jsonify({"ok": False, "msg": "考试已结束，不能再提交答卷"}), 403
     if task_id and not db.task_in_exam(eid, task_id):
         return jsonify({"ok": False, "msg": "这道操作题不属于本场考试"}), 400
+    if _exam_task_count(eid) > 1 and not task_id:
+        return jsonify({"ok": False, "msg": "本场有多道操作题，提交时必须指定 task_id"}), 400
     pid, msg = _write_participant(eid, host, "working")
     if not pid:
         return jsonify({"ok": False, "msg": msg}), 403
-    checks = db.checks_for_submission(ex, {"task_id": task_id})
+    try:
+        checks = db.checks_for_submission(ex, {"task_id": task_id})
+    except (TypeError, ValueError) as exc:
+        return jsonify({"ok": False, "msg": f"操作题评分规则不可用：{exc}"}), 409
+    if not isinstance(checks, list):
+        return jsonify({"ok": False, "msg": "操作题评分规则格式损坏"}), 409
     full = round(sum(float(c.get("score", 0)) for c in checks), 2)
     try:
         sub_id = db.save_submission(host, eid, "（缺卷·未作答）", "", 0,
@@ -3629,6 +3881,9 @@ def exam_new():
             "save_as": "",
             "require_complete": 1 if request.form.get("require_complete") else 0,
         })
+        if not eid:
+            app.logger.error("创建考试失败：db.create_exam 未返回考试 ID")
+            return "创建考试失败，请查看服务器日志", 500
         # 保存题型选择
         db.set_question_types(eid, qtypes)
         new_ex = db.get_exam(eid) or {}
@@ -3671,8 +3926,7 @@ def exam_edit(eid):
             elif ext not in (".pdf", ".txt", ".csv"):
                 flash("不支持的素材文件类型", "err")
                 return redirect(url_for("exam_edit", eid=eid))
-            safe = "".join(ch for ch in up.filename if ch not in r'\/:*?"<>|#?%')
-            safe = safe.replace(" ", "_").strip("._") or "material"
+            safe = _unique_material_name(up.filename, "material" + ext)
             up.save(os.path.join(MATERIAL_DIR, safe))
             if safe not in files:
                 files.append(safe)
@@ -3875,11 +4129,9 @@ def exam_delq(eid, qid):
         return redirect(url_for("index"))
     if _paper_locked(ex):
         return redirect(url_for("exam_edit", eid=eid, tab="basic"))
-    db.invalidate()          # 试卷变了，清缓存
-    c = db.conn()
-    c.execute("DELETE FROM exam_questions WHERE exam_id=? AND question_id=?", (eid, qid))
-    c.commit()
-    c.close()
+    with db._transaction() as c:
+        c.execute("DELETE FROM exam_questions WHERE exam_id=? AND question_id=?", (eid, qid))
+    db.invalidate()          # 写库成功后再清缓存
     tab = request.form.get("tab", "")
     return redirect(url_for("exam_edit", eid=eid, tab=tab))
 
@@ -3892,7 +4144,6 @@ def exam_addq(eid):
         return redirect(url_for("index"))
     if _paper_locked(ex):
         return redirect(url_for("exam_edit", eid=eid, tab="basic"))
-    db.invalidate()          # 试卷变了，清缓存
     # 勾选提交上来的题号，非法值直接跳过（以前一个非法值就 500）
     qids = [q for q in (_to_int(x, 0) for x in request.form.getlist("qids")) if q]
     tab = request.form.get("tab", "")
@@ -3904,6 +4155,7 @@ def exam_addq(eid):
             added += 1
     if added:
         db.set_exam_questions(eid, have)
+        db.invalidate()
     if added:
         flash(f"已加入 {added} 题")
     else:
@@ -4004,11 +4256,15 @@ def exam_random(eid):
     except (TypeError, ValueError):
         n = 5
     n = max(1, min(n, 200))
+    before = set(db.exam_question_ids(eid))
     picked = db.random_pick(eid, cat, n, qtype=qtype)
+    added = [qid for qid in picked if qid not in before]
     db.invalidate()
-    if picked:
+    if added:
         scope = " / ".join(x for x in (cat, QTYPE_CN.get(qtype, qtype)) if x)
-        flash(f"已随机抽取 {len(picked)} 题" + (f"（{scope}）" if scope else ""))
+        flash(f"已随机抽取 {len(added)} 题" + (f"（{scope}）" if scope else ""))
+    elif picked:
+        flash("没有新增题目（随机抽中的题已在试卷中）", "err")
     else:
         flash("没有符合筛选条件的题目", "err")
     return redirect(url_for("exam_edit", eid=eid, tab=tab))
@@ -4727,10 +4983,9 @@ def active_stats_json():
 
 @app.route("/scores/<int:eid>/csv")
 def scores_csv(eid):
-    out = os.path.join(EXAM_DIR, f"成绩_exam{eid}.csv")
-    db.export_full_csv(eid, out)
-    return send_file(out, as_attachment=True,
-                     download_name=f"成绩_exam{eid}.csv")
+    name = f"成绩_exam{eid}.csv"
+    return _temporary_download(lambda path: db.export_full_csv(eid, path), name,
+                               mimetype="text/csv; charset=utf-8")
 
 
 @app.route("/scores/<int:eid>/xlsx")
@@ -4982,14 +5237,19 @@ def scores_zip(eid):
         safe_code = _safe_name(code, f"exam{eid}")
         src = os.path.join(UPLOAD_DIR, "ikee_Exam", safe_klass)
         name = f"答卷_{safe_klass}_{safe_code}.zip"
-        out = os.path.join(EXAM_DIR, name)
-        exm.collect_zip(eid, out, from_dir=src, exam_code=safe_code, klass=safe_klass)
+        buf = io.BytesIO()
+        exm.collect_zip(eid, buf, from_dir=src, exam_code=safe_code, klass=safe_klass)
+        buf.seek(0)
         db.log("teacher", "info", f"打包本班答卷 #{eid}：{name}")
-        return send_file(out, as_attachment=True, download_name=name)
+        return send_file(buf, as_attachment=True, download_name=name,
+                         mimetype="application/zip")
 
-    out = os.path.join(EXAM_DIR, f"答卷_exam{eid}.zip")
-    exm.collect_zip(eid, out)
-    return send_file(out, as_attachment=True, download_name=f"答卷_exam{eid}.zip")
+    name = f"答卷_exam{eid}.zip"
+    buf = io.BytesIO()
+    exm.collect_zip(eid, buf)
+    buf.seek(0)
+    return send_file(buf, as_attachment=True, download_name=name,
+                     mimetype="application/zip")
 
 
 # ---------------- 自动出题（标准答案 → 评分规则）----------------
@@ -5063,11 +5323,11 @@ def exam_download_rule(eid):
     if not ex:
         return "考试不存在", 404
     checks = json.loads(ex["checks"] or "[]")
-    out = os.path.join(EXAM_DIR, f"评分规则_exam{eid}.json")
-    with open(out, "w", encoding="utf-8") as f:
-        json.dump(checks, f, ensure_ascii=False, indent=2)
-    return send_file(out, as_attachment=True,
-                     download_name=f"评分规则_exam{eid}.json")
+    buf = io.BytesIO(json.dumps(checks, ensure_ascii=False, indent=2).encode("utf-8"))
+    buf.seek(0)
+    return send_file(buf, as_attachment=True,
+                     download_name=f"评分规则_exam{eid}.json",
+                     mimetype="application/json; charset=utf-8")
 
 
 # ---------------- 抄袭检测 ----------------
@@ -5133,22 +5393,23 @@ def plagiarism_csv(eid):
         files = [(s["hostname"], s["saved_path"]) for s in subs
                  if s["saved_path"] and os.path.isfile(s["saved_path"])]
         all_pairs, _, _ = plagiarism.run(files, _exam_file_type(ex), verbose=False)
-        out = os.path.join(EXAM_DIR, f"抄袭检测_exam{eid}.csv")
-        os.makedirs(EXAM_DIR, exist_ok=True)
-        with open(out, "w", newline="", encoding="utf-8-sig") as f:
-            w = csv.DictWriter(f, fieldnames=["学生A", "学生B", "综合相似度",
-                                              "偏离(σ)", "文本", "结构",
-                                              "公式内容", "内容完全相同", "判定"])
-            w.writeheader()
-            for r in all_pairs:
-                w.writerow({"学生A": r["a"], "学生B": r["b"],
-                            "综合相似度": r["score"], "偏离(σ)": r["z"],
-                            "文本": r["text"], "结构": r["struct"],
-                            "公式内容": r["formula"],
-                            "内容完全相同": "是" if r["identical"] else "",
-                            "判定": plagiarism.VERDICT[r["verdict"]]})
-        return send_file(out, as_attachment=True,
-                         download_name=f"抄袭检测_exam{eid}.csv")
+        text = io.StringIO(newline="")
+        w = csv.DictWriter(text, fieldnames=["学生A", "学生B", "综合相似度",
+                                             "偏离(σ)", "文本", "结构",
+                                             "公式内容", "内容完全相同", "判定"])
+        w.writeheader()
+        for r in all_pairs:
+            w.writerow({"学生A": r["a"], "学生B": r["b"],
+                        "综合相似度": r["score"], "偏离(σ)": r["z"],
+                        "文本": r["text"], "结构": r["struct"],
+                        "公式内容": r["formula"],
+                        "内容完全相同": "是" if r["identical"] else "",
+                        "判定": plagiarism.VERDICT[r["verdict"]]})
+        buf = io.BytesIO(text.getvalue().encode("utf-8-sig"))
+        buf.seek(0)
+        return send_file(buf, as_attachment=True,
+                         download_name=f"抄袭检测_exam{eid}.csv",
+                         mimetype="text/csv; charset=utf-8")
     except Exception as e:
         app.logger.exception("导出抄袭检测 CSV 失败: %s", e)
         flash(f"导出失败: {e}")
@@ -5397,7 +5658,7 @@ def _review_payload(eid):
     """
     ex = db.get_exam(eid)
     if not ex:
-        return "考试不存在", 404
+        return None
     qs = db.get_exam_questions(eid)
     tasks = db.exam_tasks(eid)
     subs = db.list_submissions(eid)
@@ -5665,6 +5926,9 @@ def students_page():
 @app.route("/students/clear", methods=["POST"])
 def students_clear():
     """清空学生机记录（POST + CSRF：破坏性操作不能被 GET 或一张图触发）"""
+    if db.active_exam():
+        flash("考试进行中，不能清空学生机记录", "err")
+        return redirect(url_for("students_page"))
     db.clear_students()
     flash("已清空所有学生机记录")
     return redirect(url_for("students_page"))
@@ -5673,6 +5937,9 @@ def students_clear():
 @app.route("/students/clear_offline", methods=["POST"])
 def students_clear_offline():
     """把掉线的学生机记录清掉（在线的保留），控制台表格里好清干净"""
+    if db.active_exam():
+        flash("考试进行中，不能清除学生机记录", "err")
+        return redirect(url_for("index"))
     n = db.clear_offline_students()
     flash(f"已清除 {n} 台离线学生机记录" if n else "没有离线的学生机记录")
     return redirect(url_for("index"))
@@ -5988,10 +6255,10 @@ def exam_clearq(eid):
         return redirect(url_for("index"))
     if _paper_locked(ex):
         return redirect(url_for("exam_edit", eid=eid, tab="basic"))
-    db.invalidate()          # 试卷变了，清缓存
     tab = request.form.get("tab", "")
     n = len(db.get_exam_questions(eid))
     db.clear_exam_questions(eid)
+    db.invalidate()
     flash(f"已清空试卷（清掉 {n} 题）")
     return redirect(url_for("exam_edit", eid=eid, tab=tab))
 

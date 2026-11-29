@@ -4,6 +4,12 @@ import tkinter as tk
 from tkinter import ttk
 
 from ikeexam.shared.config_schema import RULE_TYPES, RULE_TYPE_MAP, TYPING_TASKS
+from ikeexam.shared import ui_theme
+
+
+def _text_theme(widget):
+    tokens = getattr(widget.winfo_toplevel(), "_ui_tokens", ui_theme.LIGHT)
+    return tokens, ui_theme.pick_family(widget)
 
 
 class ScrollableFrame(ttk.Frame):
@@ -83,7 +89,10 @@ class RuleEditor(ScrollableFrame):
                                   values=("",) + tuple(field.get("options") or []))
         elif kind == "textarea":
             var = None
-            widget = tk.Text(frame, height=3, wrap="word", font=("Microsoft YaHei", 9))
+            tokens, family = _text_theme(frame)
+            widget = tk.Text(frame, height=3, wrap="word", font=(family, 9),
+                             bg=tokens["surface"], fg=tokens["text"],
+                             relief="solid", borderwidth=1, highlightthickness=0)
             widget.insert("1.0", "" if value is None else str(value))
         else:
             var = tk.StringVar(value="" if value is None else str(value))
@@ -132,11 +141,11 @@ class RuleEditor(ScrollableFrame):
         actions = ttk.Frame(head)
         actions.pack(side="right")
         up_button = ttk.Button(actions, text="↑", width=3,
-                               command=lambda: self._move(index, -1))
+                               command=lambda: self._move(self.rows.index(row), -1))
         down_button = ttk.Button(actions, text="↓", width=3,
-                                 command=lambda: self._move(index, 1))
+                                 command=lambda: self._move(self.rows.index(row), 1))
         delete_button = ttk.Button(actions, text="×", width=3,
-                                   command=lambda: self._delete(index))
+                                   command=lambda: self._delete(self.rows.index(row)))
         up_button.pack(side="left")
         down_button.pack(side="left")
         delete_button.pack(side="left")
@@ -283,7 +292,11 @@ class RuleEditor(ScrollableFrame):
         self._renumber()
 
     def get_rules(self):
-        return [self._read_row(row) for row in self.rows]
+        rules = [self._read_row(row) for row in self.rows]
+        for rule in rules:
+            if rule["score"] <= 0:
+                raise ValueError(f"{rule['id']} 的分值必须大于 0")
+        return rules
 
 
 class KeyPicker(ttk.Frame):
@@ -317,7 +330,8 @@ class KeyPicker(ttk.Frame):
         top = tk.Toplevel(self)
         top.title("选择按键")
         top.transient(self.winfo_toplevel())
-        top.configure(bg="#FCF8F2")
+        tokens, family = _text_theme(top)
+        top.configure(bg=tokens["bg"])
         top.resizable(False, False)
         selected = {part.strip().lower() for part in self.var.get().split(",") if part.strip()}
         variables = {}
@@ -546,6 +560,7 @@ class TypingConfigEditor(ScrollableFrame):
 
     def get_config(self):
         result = {}
+        self.invalid_fields = []
         for task in TYPING_TASKS:
             key = task["key"]
             item = {"enabled": bool(self.task_vars[key].get())}
@@ -555,6 +570,7 @@ class TypingConfigEditor(ScrollableFrame):
                     try:
                         value = int(float(raw))
                     except ValueError:
+                        self.invalid_fields.append(task["label"] + " · " + field["label"])
                         continue
                 elif field["kind"] == "list":
                     value = [part for part in raw.replace("，", ",").replace(
@@ -564,6 +580,11 @@ class TypingConfigEditor(ScrollableFrame):
                 item[field["key"]] = value
             result[key] = item
         return result
+
+    def validate(self):
+        if getattr(self, "invalid_fields", None):
+            return "数值格式错误：" + "、".join(self.invalid_fields)
+        return ""
 
 
 class DrawingConfigEditor(ttk.Frame):
@@ -585,9 +606,12 @@ class DrawingConfigEditor(ttk.Frame):
         grid_spin.grid(row=1, column=1, sticky="w", pady=4)
         ttk.Label(self, text="画题要求").grid(row=2, column=0, columnspan=2,
                                                sticky="w", pady=(8, 2))
-        self.brief = tk.Text(self, width=36, height=5, wrap="word", font=("Microsoft YaHei", 10),
-                             bg="#FFFFFF", fg="#27324A", relief="solid", borderwidth=1,
-                             highlightthickness=1, highlightbackground="#B8B3E9")
+        self.brief = tk.Text(self, width=36, height=5, wrap="word",
+                             font=(ui_theme.pick_family(self), 10),
+                             bg=ui_theme.LIGHT["surface"], fg=ui_theme.LIGHT["text"],
+                             relief="solid", borderwidth=1,
+                             highlightthickness=1,
+                             highlightbackground=ui_theme.LIGHT["border"])
         self.brief.grid(row=3, column=0, columnspan=2, sticky="nsew", pady=(4, 0))
         self.columnconfigure(0, weight=1)
         self.columnconfigure(1, weight=1)
@@ -622,3 +646,12 @@ class DrawingConfigEditor(ttk.Frame):
             grid = 28
         return {"brief": self.brief.get("1.0", "end").strip()[:500],
                 "styles": styles or ["draw"], "grid": grid}
+
+    def validate(self):
+        try:
+            grid = int(self.grid_var.get())
+        except ValueError:
+            return "拼豆格子数必须是整数"
+        if not 16 <= grid <= 36:
+            return "拼豆格子数必须在 16～36 之间"
+        return ""

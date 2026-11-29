@@ -5,6 +5,7 @@ WPS 定位与拉起
 import glob
 import os
 import re
+import shutil
 import subprocess
 
 # 三个组件对应的主程序
@@ -24,24 +25,73 @@ SEARCH_ROOTS = [
 ]
 
 
+def _search_roots():
+    roots = list(SEARCH_ROOTS)
+    for env in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
+        base = os.path.expandvars(f"%{env}%")
+        if base and "%" not in base:
+            roots.append(os.path.join(base, "Kingsoft", "WPS Office"))
+    # 学生机可能把 WPS 装在 D/E 等盘，不必扫描整盘，只检查常见安装根目录。
+    for drive in "DEFGHIJKLMNOPQRSTUVWXYZ":
+        roots.append(f"{drive}:\\Program Files\\Kingsoft\\WPS Office")
+        roots.append(f"{drive}:\\Program Files (x86)\\Kingsoft\\WPS Office")
+        roots.append(f"{drive}:\\Kingsoft\\WPS Office")
+    seen = set()
+    for root in roots:
+        key = os.path.normcase(os.path.abspath(root))
+        if key not in seen:
+            seen.add(key)
+            yield root
+
+
+def _registry_paths(exe_name):
+    """系统 App Paths / 文件关联登记的可执行路径兜底。"""
+    if os.name != "nt":
+        return []
+    try:
+        import winreg
+    except Exception:
+        return []
+    paths = []
+    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            key = winreg.OpenKey(
+                hive, rf"Software\Microsoft\Windows\CurrentVersion\App Paths\{exe_name}")
+            try:
+                value = winreg.QueryValueEx(key, "")[0]
+            finally:
+                winreg.CloseKey(key)
+            path = os.path.expandvars(str(value).strip().strip('"'))
+            if os.path.isfile(path):
+                paths.append(path)
+        except OSError:
+            continue
+    return paths
+
+
 def find_wps(exe_name):
     """
-    找到某个 exe 的完整路径
-    优先 office6 目录，其次递归搜一层
+    找到某个 exe 的完整路径。
+    优先常见安装目录（含其他盘符），再查系统 App Paths 和 PATH。
     """
     hits = []
-    for root in SEARCH_ROOTS:
+    for root in _search_roots():
         if not os.path.isdir(root):
             continue
-        # 先找 office6 下的
+        # 先找 office6 下的，再找根目录直下的
         hits += glob.glob(os.path.join(root, "*", "office6", exe_name))
-        # 再找根目录直下的（有些版本没有版本号目录）
         hits += glob.glob(os.path.join(root, "office6", exe_name))
         hits += glob.glob(os.path.join(root, exe_name))
+    hits += _registry_paths(exe_name)
+    on_path = shutil.which(exe_name)
+    if on_path:
+        hits.append(on_path)
     # 去重并保持顺序
     seen, out = set(), []
     for h in hits:
-        k = os.path.normcase(h)
+        if not os.path.isfile(h):
+            continue
+        k = os.path.normcase(os.path.abspath(h))
         if k not in seen:
             seen.add(k)
             out.append(h)

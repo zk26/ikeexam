@@ -15,11 +15,12 @@ import os
 import sys
 
 from openpyxl import Workbook, load_workbook
+from openpyxl.utils import get_column_letter
 from openpyxl.styles import Font, Alignment, PatternFill
 
 try:
     from . import db
-    from .graders.base import validate_ooxml
+    from ..graders.base import validate_ooxml
 except ImportError:
     import db
     from graders.base import validate_ooxml
@@ -33,6 +34,7 @@ TYPE_ALIAS = {
     # 程序填空
     "code": "code", "程序填空": "code", "程序题": "code", "编程": "code",
     "编程填空": "code", "代码填空": "code", "coding": "code", "5": "code",
+    "drag": "drag", "拖拽": "drag", "拖拽题": "drag", "排序": "drag", "6": "drag",
 }
 
 # 语言别名
@@ -109,84 +111,102 @@ def parse_excel(path):
 
     items = []
     skipped = []
+    try:
+        rows = ws.iter_rows(values_only=True)
+        headers = next(rows, ())
+        header_names = [str(v).strip() if v is not None else "" for v in headers]
+        # 老师可能在“答案”前插入第五个及更多选项，按表头定位而不是写死列号。
+        answer_idx = header_names.index("答案") if "答案" in header_names else 6
+        if answer_idx < 3:
+            answer_idx = 6
 
-    for r in range(2, ws.max_row + 1):  # 从第2行开始（第1行表头，第2行说明也算数据行但会被跳过）
-        vals = [ws.cell(row=r, column=i).value for i in range(1, len(HEADERS) + 1)]
-        if all(v is None or str(v).strip() == "" for v in vals):
-            continue
+        def value(vals, index, default=""):
+            return vals[index] if index < len(vals) else default
 
-        qtype_raw, stem = vals[0], vals[1]
-        qtype = norm_type(qtype_raw)
-
-        # 跳过说明行 / 无法识别的题型
-        if qtype is None:
-            if stem and ("题型" in str(qtype_raw) or "单选" in str(qtype_raw)):
-                continue  # 说明行
-            skipped.append((r, f"题型无法识别: {qtype_raw!r}"))
-            continue
-
-        stem = str(stem or "").strip()
-        if not stem:
-            skipped.append((r, "题干为空"))
-            continue
-
-        # 程序填空的额外字段（第 10~12 列：语言 / 代码 / 运行输入）
-        language = code = stdin_data = ""
-        if qtype == "code" and len(vals) >= 11:
-            language = LANG_ALIAS.get(str(vals[9] or "").strip().lower(), "python")
-            code = str(vals[10] or "")
-            stdin_data = str(vals[11] or "") if len(vals) >= 12 else ""
-
-        opts = [str(v).strip() for v in vals[2:6] if v is not None and str(v).strip()]
-        answer = str(vals[6]).strip() if vals[6] is not None else ""
-        if not answer:
-            skipped.append((r, "答案为空"))
-            continue
-
-        try:
-            score = float(vals[7]) if vals[7] not in (None, "") else 2.0
-        except (TypeError, ValueError):
-            score = 2.0
-
-        category = str(vals[8]).strip() if vals[8] is not None else ""
-
-        # 判断题没选项，补默认
-        if qtype == "judge" and not opts:
-            opts = ["正确", "错误"]
-
-        # 单选/多选没选项，跳过
-        if qtype in ("single", "multi") and not opts:
-            skipped.append((r, "选择题缺少选项"))
-            continue
-
-        # 给选项加 A. B. 前缀（老师若已写则保留）
-        pretty = []
-        for i, o in enumerate(opts):
-            tag = "ABCD"[i]
-            if o and o[0] in "ABCD" and o[1:2] in (".", "、"):
-                pretty.append(o)
-            else:
-                pretty.append(f"{tag}. {o}")
-
-        # 程序填空自检：空的数量要和答案段数一致
-        if qtype == "code":
-            import re as _re
-            n_blank = len(_re.findall(r"_{4,}", code))
-            n_ans = len([x for x in str(answer).split("||") if str(x).strip()])
-            if n_blank == 0:
-                skipped.append((r, "程序填空没有找到 ____ 空位"))
-                continue
-            if n_ans != n_blank:
-                skipped.append((r, f"空位数({n_blank})与答案段数({n_ans})不符"))
+        for r, row in enumerate(rows, 2):  # 第1行表头，第2行说明会被跳过
+            vals = list(row)
+            if all(v is None or str(v).strip() == "" for v in vals):
                 continue
 
-        items.append({
-            "qtype": qtype, "stem": stem, "options": pretty,
-            "answer": answer, "score": score, "category": category,
-            "language": language, "code": code, "stdin_data": stdin_data,
-        })
+            qtype_raw, stem = value(vals, 0), value(vals, 1)
+            qtype = norm_type(qtype_raw)
 
-    wb.close()
+            # 跳过说明行 / 无法识别的题型
+            if qtype is None:
+                if stem and ("题型" in str(qtype_raw) or "单选" in str(qtype_raw)):
+                    continue  # 说明行
+                skipped.append((r, f"题型无法识别: {qtype_raw!r}"))
+                continue
+
+            if qtype == "drag":
+                skipped.append((r, "拖拽题请使用题目编辑器新增"))
+                continue
+
+            stem = str(stem or "").strip()
+            if not stem:
+                skipped.append((r, "题干为空"))
+                continue
+
+            # 程序填空的额外字段跟在答案/分值/标签之后。
+            language = code = stdin_data = ""
+            if qtype == "code":
+                language = LANG_ALIAS.get(str(value(vals, answer_idx + 3) or "").strip().lower(),
+                                          "python")
+                code = str(value(vals, answer_idx + 4) or "")
+                stdin_data = str(value(vals, answer_idx + 5) or "")
+
+            opts = [str(v).strip() for v in vals[2:answer_idx]
+                    if v is not None and str(v).strip()]
+            answer = str(value(vals, answer_idx)).strip()
+            if not answer:
+                skipped.append((r, "答案为空"))
+                continue
+
+            try:
+                raw_score = value(vals, answer_idx + 1)
+                score = float(raw_score) if raw_score not in (None, "") else 2.0
+            except (TypeError, ValueError):
+                score = 2.0
+
+            category = str(value(vals, answer_idx + 2) or "").strip()
+
+            # 判断题没选项，补默认
+            if qtype == "judge" and not opts:
+                opts = ["正确", "错误"]
+
+            # 单选/多选没选项，跳过
+            if qtype in ("single", "multi") and not opts:
+                skipped.append((r, "选择题缺少选项"))
+                continue
+
+            # 给选项加 A. B. 前缀（老师若已写则保留），兼容超过 26 列。
+            pretty = []
+            for i, o in enumerate(opts):
+                tag = get_column_letter(i + 1)
+                if o.startswith(tag) and o[len(tag):len(tag) + 1] in (".", "、"):
+                    pretty.append(o)
+                else:
+                    pretty.append(f"{tag}. {o}")
+
+            # 程序填空自检：空的数量要和答案段数一致
+            if qtype == "code":
+                import re as _re
+                n_blank = len(_re.findall(r"_{4,}", code))
+                n_ans = len([x for x in str(answer).split("||") if str(x).strip()])
+                if n_blank == 0:
+                    skipped.append((r, "程序填空没有找到 ____ 空位"))
+                    continue
+                if n_ans != n_blank:
+                    skipped.append((r, f"空位数({n_blank})与答案段数({n_ans})不符"))
+                    continue
+
+            items.append({
+                "qtype": qtype, "stem": stem, "options": pretty,
+                "answer": answer, "score": score, "category": category,
+                "language": language, "code": code, "stdin_data": stdin_data,
+            })
+    finally:
+        wb.close()
     return items, skipped
 
 
@@ -210,7 +230,8 @@ def cmd_import(args):
     print(f"解析到 {len(items)} 道题：")
     from collections import Counter
     cnt = Counter(i["qtype"] for i in items)
-    names = {"single": "单选", "multi": "多选", "judge": "判断", "blank": "填空"}
+    names = {"single": "单选", "multi": "多选", "judge": "判断", "blank": "填空",
+             "code": "程序填空", "drag": "拖拽"}
     for k, v in cnt.items():
         print(f"   {names[k]}: {v}")
 
@@ -237,7 +258,8 @@ def cmd_list(args):
     if not qs:
         print("题库为空。用 `python3 import_excel.py template 模板.xlsx` 生成模板")
         return
-    names = {"single": "单选", "multi": "多选", "judge": "判断", "blank": "填空"}
+    names = {"single": "单选", "multi": "多选", "judge": "判断", "blank": "填空",
+             "code": "程序填空", "drag": "拖拽"}
     print(f"共 {len(qs)} 题\n")
     for q in qs[:50]:
         opts = " | ".join(q["options"]) if q["options"] else "-"

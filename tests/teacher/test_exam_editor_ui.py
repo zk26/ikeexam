@@ -275,7 +275,31 @@ def test_practice_editor_can_add_scoring_rule():
         root.update()
         assert len(editor.checks_editor.rows) == 1
         assert editor.checks_editor.empty_label.winfo_manager() == ""
+        editor.checks_editor.rows[0]["score"].set("2")
         assert len(editor.checks_editor.get_rules()) == 1
+        editor.checks_editor.add_button.invoke()
+        editor.checks_editor.rows[0]["id"].set("A")
+        editor.checks_editor.rows[1]["id"].set("B")
+        editor.checks_editor.rows[1]["score"].set("2")
+        buttons = {}
+        def collect_buttons(widget):
+            for child in widget.winfo_children():
+                if isinstance(child, ttk.Button):
+                    buttons[(child.cget("text"), id(child.master.master.master))] = child
+                collect_buttons(child)
+        for row in editor.checks_editor.rows:
+            collect_buttons(row["outer"])
+        down = next(child for child in buttons.values() if child.cget("text") == "↓"
+                    and child.master.master.master is editor.checks_editor.rows[0]["outer"])
+        down.invoke()
+        assert [row["id"].get() for row in editor.checks_editor.rows] == ["B", "A"]
+        remove = next(child for child in buttons.values() if child.cget("text") == "×"
+                      and child.master.master.master is editor.checks_editor.rows[1]["outer"])
+        remove.invoke()
+        assert [row["id"].get() for row in editor.checks_editor.rows] == ["B"]
+        assert mod.ExamEditor._has_unsaved_changes(SimpleNamespace(
+            _state_signature=lambda: (), _baseline=(),
+            selected_qids=[1], _saved_qids=[2], selected_pids=[], _saved_pids=[]))
         editor.top.destroy()
     finally:
         root.destroy()

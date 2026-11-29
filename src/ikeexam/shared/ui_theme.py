@@ -306,8 +306,10 @@ def apply_theme(root, mode="light", base_size=10):
               lightcolor=[("focus", tokens["primary"])],
               darkcolor=[("focus", tokens["primary"])],
               fieldbackground=[("disabled", tokens["disabled_bg"]),
-                               ("readonly", tokens["surface_alt"])],
-              foreground=[("disabled", tokens["disabled_fg"])])
+                               ("readonly", tokens["surface_alt"]),
+                               ("selected", "#2563eb")],
+              foreground=[("disabled", tokens["disabled_fg"]),
+                          ("selected", "#ffffff")])
     style.configure("Invalid.TEntry", fieldbackground=tokens["surface"],
                     bordercolor=tokens["danger"], lightcolor=tokens["danger"],
                     darkcolor=tokens["danger"], padding=(10, 8))
@@ -317,6 +319,8 @@ def apply_theme(root, mode="light", base_size=10):
                     borderwidth=2, relief="solid",
                     arrowcolor=tokens["arrow"], arrowsize=13, padding=(10, 8))
     style.map("TSpinbox", bordercolor=[("focus", tokens["primary"])],
+              fieldbackground=[("selected", "#2563eb")],
+              foreground=[("selected", "#ffffff")],
               arrowcolor=[("active", tokens["primary"]),
                           ("disabled", tokens["disabled_fg"])])
     style.configure("TCombobox", fieldbackground=tokens["surface"],
@@ -326,7 +330,9 @@ def apply_theme(root, mode="light", base_size=10):
                     arrowcolor=tokens["arrow"], arrowsize=13, padding=(10, 8))
     style.map("TCombobox", bordercolor=[("focus", tokens["primary"])],
               fieldbackground=[("readonly", tokens["surface"]),
-                               ("disabled", tokens["disabled_bg"])],
+                               ("disabled", tokens["disabled_bg"]),
+                               ("selected", "#2563eb")],
+              foreground=[("selected", "#ffffff")],
               arrowcolor=[("active", tokens["primary"])])
 
     style.configure("TNotebook", background=tokens["bg"], bordercolor=tokens["border"],
@@ -455,9 +461,15 @@ def bind_mousewheel(widget, target=None, recursive=False):
                 delta = 1
             else:
                 value = int(getattr(event, "delta", 0) or 0)
-                delta = -1 if value > 0 else 1 if value < 0 else 0
+                delta = -3 if value > 0 else 3 if value < 0 else 0
             if not delta:
                 return None
+            try:
+                position = view.yview()
+                if (delta < 0 and position[0] <= 0) or (delta > 0 and position[1] >= 1):
+                    return None
+            except (tk.TclError, AttributeError):
+                pass
             try:
                 if int(getattr(event, "state", 0) or 0) & 1 and hasattr(view, "xview_scroll"):
                     view.xview_scroll(delta, "units")
@@ -500,6 +512,7 @@ def apply_to_tk(root, tokens=None):
     def walk(widget):
         for child in widget.winfo_children():
             if ttk_base is not None and isinstance(child, ttk_base):
+                walk(child)
                 continue
             cls = child.winfo_class()
             if cls == "Button":
@@ -525,8 +538,8 @@ def apply_to_tk(root, tokens=None):
             elif cls in ("Entry", "Spinbox"):
                 safe(child, bg=tokens["surface"], fg=tokens["text"],
                      insertbackground=tokens["text"],
-                     selectbackground=tokens["primary_soft"],
-                     selectforeground=tokens["text_strong"],
+                     selectbackground="#2563eb",
+                     selectforeground="#ffffff",
                      highlightthickness=0, highlightbackground=tokens["border"],
                      highlightcolor=tokens["primary"], relief="solid", bd=2,
                      font=fonts["body"])
@@ -539,12 +552,14 @@ def apply_to_tk(root, tokens=None):
                                   tokens["bg"], tokens["surface_alt"]):
                     safe(child, bg=tokens["surface"], fg=tokens["text"],
                          insertbackground=tokens["text"],
-                         selectbackground=tokens["primary_soft"],
-                         selectforeground=tokens["text_strong"],
+                         selectbackground="#2563eb",
+                         selectforeground="#ffffff",
                          highlightthickness=0, highlightbackground=tokens["border"],
                          relief="solid", bd=2, font=fonts["body"])
                 else:
-                    safe(child, highlightthickness=0, relief="flat", bd=0)
+                    safe(child, selectbackground="#2563eb",
+                         selectforeground="#ffffff",
+                         highlightthickness=0, relief="flat", bd=0)
             elif cls == "Canvas":
                 safe(child, highlightthickness=0)
             walk(child)

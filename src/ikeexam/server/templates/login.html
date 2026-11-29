@@ -16,7 +16,7 @@
 body{min-height:100vh;min-height:100svh;display:grid;place-items:center;padding:32px 20px;
      background-color:var(--cream);background-image:radial-gradient(#DCE7E3 1px,transparent 1px);
      background-size:22px 22px;color:var(--navy);isolation:isolate}
-::selection{background:var(--yellow);color:var(--navy)}
+::selection{background:#2563eb;color:#fff}
 .decor{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none}
 .geo{position:absolute;display:block}
 .sun{width:86px;height:86px;top:9vh;right:9vw;border:2px solid var(--navy);
@@ -97,12 +97,10 @@ code{padding:2px 6px;border:1px solid var(--navy);border-radius:6px;
     <div>
       <label for="adminPassword">管理密码</label>
       <input id="adminPassword" type="password" name="password" placeholder="请输入管理密码"
-             autocomplete="current-password" aria-describedby="loginTip" autofocus required>
+             autocomplete="current-password" autofocus required>
     </div>
     <button class="btn" type="submit">登录</button>
   </form>
-
-  <div class="tip" id="loginTip">登录状态保留 24 小时，到期后需重新登录</div>
 
   <div class="foot">
     忘记密码？在服务器上执行：<br>

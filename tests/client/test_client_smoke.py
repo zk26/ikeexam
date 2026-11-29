@@ -325,6 +325,8 @@ class _FileClient(exam_client.ExamClient):
         self.identity = "student-1"
         self.generation = 1
         self.api = _FileApi()
+        self.state = {"exam": {"id": 77},
+                      "tasks": [{"task_id": 3, "submitted": False}]}
         self.marked = []
         self.logs = []
 
@@ -342,7 +344,9 @@ try:
     ok2, info2 = fc.submit_file(77, answer_path, task_id=3)
     check("有答卷时上传成功", ok2 is True and (info2 or {}).get("score") == 8,
           str(info2))
-    check("有答卷时按考试编号标记已交", fc.marked == [77], str(fc.marked))
+    check("单题上传不标记整场已交", fc.marked == [], str(fc.marked))
+    check("单题上传只更新对应任务", fc.state["tasks"][0]["submitted"] is True,
+          str(fc.state["tasks"]))
     check("有答卷时调用上传接口", fc.api.calls == [(77, answer_path, 3)],
           str(fc.api.calls))
 finally:
@@ -418,7 +422,8 @@ try:
     def _make_mini():
         """只测结束指令的分支，不碰真实网络/配置"""
         seen = {"submit": [], "destroy": 0, "cfg_saved": False,
-                "flush_answers": False, "flush_typing": False}
+                "flush_answers": False, "flush_typing": False,
+                "stopped": False, "unlocked": False}
 
         class _Cfg:
             name = "小明"
@@ -433,6 +438,9 @@ try:
             def after(self, ms, fn):
                 fn()                      # 测试里同步执行
 
+            def destroy(self):
+                seen["destroy"] += 1
+
         class _Mini(exam_client.ExamClient):
             def __init__(self):
                 self.state = {"exam": {"id": 5}, "phase": "theory",
@@ -440,6 +448,9 @@ try:
                 self.cfg = _Cfg()
                 self.api = _EmptyApi()
                 self.root = _Root()
+                self.ui_scheduler = None
+                self.guard = type("G", (), {
+                    "unlock": lambda _self: seen.__setitem__("unlocked", True)})()
                 self.logs = []
                 self._seen_commands = set()
                 self._prepare_identity_change = lambda: None
@@ -464,8 +475,8 @@ try:
             def _log(self, level, msg):
                 self.logs.append((level, msg))
 
-            def destroy(self):
-                seen["destroy"] += 1
+            def stop(self):
+                seen["stopped"] = True
 
         return _Mini(), seen
 
@@ -480,6 +491,8 @@ try:
           m2.cfg.name == "" and m2.cfg.seat == "" and m2.cfg.logged_in is False)
     check("清除后配置已保存", seen2["cfg_saved"] is True)
     check("客户端已关闭", seen2["destroy"] == 1, str(seen2["destroy"]))
+    check("强制结束执行 stop 和解锁", seen2["stopped"] and seen2["unlocked"],
+          str(seen2))
     check("结束前确认命令", "91" in m2.api.acked, str(m2.api.acked))
 
     m3, seen3 = _make_mini()

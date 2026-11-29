@@ -32,7 +32,7 @@ body.table-resizing,body.table-resizing *{cursor:col-resize!important;user-selec
     <input type="hidden" name="_csrf" value="{{ csrf_token }}">
     <button class="btn red" type="submit">清空列表</button>
   </form>
-  <span class="muted">右键学生机行可查看详情、修改学生信息、重置机器令牌或刷新；拖动表头分隔线调整列宽，双击表头自适应。</span>
+  <span class="muted">右键操作；拖动表头调宽</span>
 </div>
 <div class="scroll resizable-scroll" tabindex="0" aria-label="学生机列表，可横向滚动">
 <table id="students-table" class="resizable-table" data-resizable
@@ -71,9 +71,9 @@ body.table-resizing,body.table-resizing *{cursor:col-resize!important;user-selec
         <button class="btn red sm">删除</button>
       </form>
       <form method="post" action="/students/{{ s.id }}/reset-token" style="display:inline"
-            onsubmit="return confirm('重置后该机器需要重新连接？')">
+            onsubmit="return confirm('清除后该学生需要重新登录？')">
         <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-        <button class="btn ghost sm">重置机器令牌</button>
+        <button class="btn ghost sm">清除学生登录</button>
       </form>
     </td>
   </tr>
@@ -83,12 +83,7 @@ body.table-resizing,body.table-resizing *{cursor:col-resize!important;user-selec
   </tbody>
 </table>
 </div>
-<p class="muted">
-  学生端启动后每 3 秒心跳一次，60 秒无心跳视为离线。<br>
-  学生端<b>不做机器绑定</b>：正常输入姓名/座位号，换谁坐这台机器登录就用谁的身份。
-  要防止乱填名字，去<b>考试编辑页 →「本场学生名单」</b>配一份名单，
-  姓名不在名单里的学生进不来考试。
-</p>
+<p class="muted">清除后学生需重新登录。</p>
 </div>
 
 <div id="studentMenu" class="modal-card student-menu" role="menu" aria-label="学生机操作"
@@ -96,7 +91,7 @@ body.table-resizing,body.table-resizing *{cursor:col-resize!important;user-selec
   <b id="studentMenuTitle" style="display:block;padding:6px 10px;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></b>
   <button class="btn sm ghost" role="menuitem" data-student-action="details">详情</button>
   <button class="btn sm ghost" role="menuitem" data-student-action="edit">修改学生信息</button>
-  <button class="btn sm orange" role="menuitem" data-student-action="reset">重置机器令牌</button>
+  <button class="btn sm orange" role="menuitem" data-student-action="reset">清除学生登录</button>
   <button class="btn sm ghost" role="menuitem" data-student-action="refresh">刷新</button>
 </div>
 

@@ -107,40 +107,43 @@ def fp_excel(path):
     _validate_document(path)
     from openpyxl import load_workbook
     wb = load_workbook(path, data_only=False, read_only=True)
-    ws = wb.active
+    try:
+        ws = wb.active
 
-    cells, formulas = [], []
-    for row in ws.iter_rows():
-        for c in row:
-            if c.value is None:
-                continue
-            cells.append(f"{c.coordinate}={c.value}")
-            if isinstance(c.value, str) and c.value.startswith("="):
-                formulas.append(f"{c.coordinate}{c.value.upper().replace(' ', '')}")
+        cells, formulas = [], []
+        for row in ws.iter_rows():
+            for c in row:
+                if c.value is None:
+                    continue
+                cells.append(f"{c.coordinate}={c.value}")
+                if isinstance(c.value, str) and c.value.startswith("="):
+                    formulas.append(f"{c.coordinate}{c.value.upper().replace(' ', '')}")
 
-    # core：排除表头行(第1行)和首列(姓名)，剩下的才是「学生自己的作答」
-    core_parts = []
-    for row in ws.iter_rows(min_row=2):
-        for c in row:
-            if c.column == 1:        # 第一列通常是姓名，天然不同
-                continue
-            if c.value is not None:
-                core_parts.append(f"{c.coordinate}={c.value}")
-    core = "".join("".join(core_parts).split())
+        # core：排除表头行(第1行)和首列(姓名)，剩下的才是「学生自己的作答」
+        core_parts = []
+        for row in ws.iter_rows(min_row=2):
+            for c in row:
+                if c.column == 1:        # 第一列通常是姓名，天然不同
+                    continue
+                if c.value is not None:
+                    core_parts.append(f"{c.coordinate}={c.value}")
+        core = "".join("".join(core_parts).split())
 
-    text = "\n".join(cells)
-    return {
-        "text": text,
-        "paras": cells,
-        "core": core,
-        "struct": {
-            "行数": ws.max_row,
-            "列数": ws.max_column,
-            "公式数": len(formulas),
-            "图表数": len(getattr(ws, "_charts", [])),
-        },
-        "extra": " ".join(formulas),
-    }
+        text = "\n".join(cells)
+        return {
+            "text": text,
+            "paras": cells,
+            "core": core,
+            "struct": {
+                "行数": ws.max_row,
+                "列数": ws.max_column,
+                "公式数": len(formulas),
+                "图表数": len(getattr(ws, "_charts", [])),
+            },
+            "extra": " ".join(formulas),
+        }
+    finally:
+        wb.close()
 
 
 def fp_ppt(path):

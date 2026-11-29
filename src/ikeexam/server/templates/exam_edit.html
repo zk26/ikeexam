@@ -83,7 +83,7 @@
       style="display:none;position:fixed;top:14px;right:18px;z-index:130;
       padding:8px 16px;font-size:13px"></span>
 
-<!-- 标签页导航（全部题型都在这里；绿点 = 这场考它） -->
+<!-- 标签页导航（全部题型都在这里；圆点 = 这场考它） -->
 <div class="tabbar" id="tab-nav" role="tablist" aria-label="考试配置分类">
   {% for k, l in type_tabs.items %}
   <button type="button" class="tab-btn{% if k == active %} active{% endif %}{% if k in sel_types %} on{% endif %}" data-tab="{{ k }}"
@@ -92,11 +92,7 @@
           onclick="showTab('{{ k }}')">{{ l }}<span class="tab-count">{{ question_counts[k] if k in ['single','multi','judge','blank','drag','code'] else tasks|length if k == 'practice' else typing_enabled_n if k == 'typing' else drawing_cfg.styles|length if k == 'drawing' else qs|length + tasks|length }}</span>{% if k in sel_types %}<span class="dot" title="这场考试考这个题型"></span>{% endif %}</button>
   {% endfor %}
 </div>
-<p class="muted" style="margin:-10px 0 16px">
-  全部题型页签常驻，当前页会高亮；<b>基本设置</b>只管考试名称/总时长/交卷语。
-  每个题型页开头有「本场考试考…」开关，<b>带绿点的</b>才是这场要发给学生的题型。
-  选题修改后会自动保存，可随时切换其他题型。
-</p>
+<p class="muted" style="margin:-10px 0 16px">圆点题型会发给学生；修改自动保存。</p>
 
 <style>
 .tab-btn{position:relative;min-height:44px;padding:10px 16px;border:2px solid var(--navy);
@@ -206,7 +202,7 @@ tr.pending-remove td{text-decoration:line-through;background:var(--red-l)}
   <div class="row">
     <label>考试总时长（分钟）</label>
     <input type="number" name="duration" min="1" max="600" value="{{ exam.duration }}" style="width:100px">
-    <span class="muted"><b>理论题、实操题共用</b>这一个倒计时，从开考起算；文件名由学生端按题型自动生成。</span>
+    <span class="muted">理论与实操共用倒计时</span>
   </div>
   <div class="row">
     <label style="cursor:pointer">
@@ -219,15 +215,7 @@ tr.pending-remove td{text-decoration:line-through;background:var(--red-l)}
     <textarea name="finish_note" rows="3" style="width:520px"
               placeholder="学生点「交卷」后显示的话（做完、没做完都会显示）。例：考试结束，请安静等待老师收卷，祝你取得好成绩！">{{ exam.finish_note or '' }}</textarea>
   </div>
-  <p class="muted" style="margin:-6px 0 10px 0">
-    学生在**任何页面**点「交卷」都会一次性提交全部内容；有没做完的会先列出来提醒，
-    勾了「未做完禁止提交」就直接拦住不给交。
-  </p>
-
-  <p class="muted" style="margin:0">
-    题型设置全都搬到上面的标签栏里了 —— 每个题型页开头有「本场考试考…」开关，
-    带绿点的才是这场要发给学生的题型；这里不再放题型勾选框。
-  </p>
+  <p class="muted" style="margin:-6px 0 10px 0">交卷会提交全部内容；未完成项会先提醒。</p>
 </div>
 
 <div class="card">
@@ -242,20 +230,13 @@ tr.pending-remove td{text-decoration:line-through;background:var(--red-l)}
     {% endfor %}
     </span>
   </p>
-  <p class="muted" style="margin:0">
-    要增删就去对应题型的标签页里点开关，保存后生效；
-    <b>取消勾选不会删掉已经选好的题目</b>，重新勾上就能看到。
-  </p>
+  <p class="muted" style="margin:0">取消勾选不会删除已选题目。</p>
 </div>
 
 <div class="card">
   <h2>本场学生名单</h2>
   <p class="muted" style="margin-bottom:8px">
-    学生端登录时，<b>姓名必须在这个名单里</b>才让进考试（防止乱填名字、替别人考）。
-    一行一个学生，写法随意：<span class="mono">小明,01</span>、
-    <span class="mono">小红 02</span>、<span class="mono">小王|03</span>、只写
-    <span class="mono">小刚</span> 也行。<b>不配名单 = 不限制</b>（老考试照常）。
-    名单支持 <span class="mono">姓名,座位,IP</span>；开考时可按 IP 自动识别学生。
+    姓名须在名单内；不填则不限制。格式：姓名,座位,IP（座位和 IP 可选）。
   </p>
   <textarea id="rosterText" rows="6" style="width:100%;box-sizing:border-box;
             font-family:inherit" placeholder="一行一个学生，例如：&#10;小明,01&#10;小红 02&#10;小王|03">{{ roster_text }}</textarea>
@@ -1246,9 +1227,11 @@ function openDragEditor(qid, button){
   document.getElementById('dragSource').value = q ? (q.source || '') : '';
   document.getElementById('dragStem').value = q ? (q.stem || '') : '';
   document.getElementById('dragItems').value = q ? (q.items || []).join('\n') : '';
-  document.getElementById('dragSlots').value = q ? (q.slots || []).join('\n') : '';
+  var payload = {};
+  if(q && q.payload){ try { payload = JSON.parse(q.payload || '{}'); } catch(e) { payload = {}; } }
+  document.getElementById('dragSlots').value = q ? (payload.slots || []).join('\n') : '';
   document.getElementById('dragAnswer').value = q ? (q.answer || '') : '';
-  document.getElementById('dragLayout').value = q && q.layout === 'horizontal' ? 'horizontal' : 'grid';
+  document.getElementById('dragLayout').value = q && payload.layout === 'horizontal' ? 'horizontal' : 'grid';
   document.getElementById('dragEditorTip').textContent = '字段与桌面端一致；保存后可在左侧题库继续勾选加入本场考试。';
   updateDragPreview();
   var dialog = document.getElementById('dragEditor');

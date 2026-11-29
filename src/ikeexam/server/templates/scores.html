@@ -133,6 +133,13 @@ function refreshScores() {
   document.getElementById('lastUpdated').textContent = '正在刷新…';
   location.reload();
 }
+try {
+  var autoRefresh = document.getElementById('autoRefresh');
+  autoRefresh.checked = localStorage.getItem('ikeexam-scores-auto-refresh') === '1';
+  autoRefresh.addEventListener('change', function () {
+    try { localStorage.setItem('ikeexam-scores-auto-refresh', autoRefresh.checked ? '1' : '0'); } catch(e){}
+  });
+} catch(e){}
 document.getElementById('lastUpdated').textContent = '更新于 ' + new Date().toLocaleTimeString('zh-CN');
 setInterval(function () {
   if (document.getElementById('autoRefresh').checked) refreshScores();

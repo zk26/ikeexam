@@ -574,6 +574,7 @@ class DrawingPanel(tk.Frame, AutoSaveMixin):
         self.items = client.drawing_state(self.kind)["items"]
         self._moved = False
         self._backup = None              # 清空画布时的备份，Ctrl+Z 可恢复
+        self._redo_stack = []            # 与撤销栈对应，限制最近 30 步
         self.bind("<Destroy>", self._cleanup)
 
         brief = (self.cfg.get("brief") or "").strip()
@@ -599,6 +600,8 @@ class DrawingPanel(tk.Frame, AutoSaveMixin):
         self.canvas.bind("<ButtonRelease-1>", self._release)
         self.canvas.bind("<Delete>", lambda e: self._delete_sel())
         self.canvas.bind("<Control-z>", lambda e: self._undo())
+        self.canvas.bind("<Control-y>", lambda e: self._redo())
+        self.canvas.bind("<Control-Shift-Z>", lambda e: self._redo())
 
         self.status = tk.Label(self, text="", bg=BG, fg=GRAY, font=(FONT, 11))
         self.status.pack(fill="x", padx=14, pady=(2, 8))
@@ -644,6 +647,9 @@ class DrawingPanel(tk.Frame, AutoSaveMixin):
                       bd=1, cursor="hand2").pack(side="left", padx=1)
         actions = tk.Frame(toolbar, bg=BG)
         actions.pack(side="right", padx=(8, 0))
+        tk.Button(actions, text="重做", command=self._redo, bg="white", fg=INK,
+                  font=(FONT, 10), padx=8, pady=3, relief="solid", bd=1,
+                  cursor="hand2").pack(side="right", padx=(0, 4))
         self._build_save_cluster(actions)
 
     def _build_comp_panel(self, body):
@@ -704,6 +710,7 @@ class DrawingPanel(tk.Frame, AutoSaveMixin):
     # ---------- 画布交互 ----------
     def _press(self, e):
         if self.tool == "comp" and self.pending_comp:
+            self._new_change()
             self.items.append({"kind": "comp", "comp": self.pending_comp,
                                "x": e.x, "y": e.y, "s": COMP_SIZE,
                                "color": self.color})
@@ -713,6 +720,7 @@ class DrawingPanel(tk.Frame, AutoSaveMixin):
         if self.tool == "text":
             txt = simpledialog.askstring("文字", "要写的字：", parent=self)
             if txt and txt.strip():
+                self._new_change()
                 self.items.append({"kind": "text", "x": e.x, "y": e.y,
                                    "text": txt.strip()[:40], "color": self.color,
                                    "size": 16})
@@ -772,6 +780,7 @@ class DrawingPanel(tk.Frame, AutoSaveMixin):
             pts = self._pen_pts
             self._pen_pts = None
             if len(pts) >= 2:
+                self._new_change()
                 self.items.append({"kind": "stroke", "pts": pts,
                                    "color": self.color, "width": self.width})
                 self._touch()
@@ -782,6 +791,7 @@ class DrawingPanel(tk.Frame, AutoSaveMixin):
             self._drag = None
             if self._moved:
                 self._moved = False
+                self._new_change()
                 self._touch()
             return
         if self.tool in ("line", "rect", "oval", "triangle", "arrow") and self._drag:
@@ -789,6 +799,7 @@ class DrawingPanel(tk.Frame, AutoSaveMixin):
             self._drag = None
             self.canvas.delete("draft")
             if abs(e.x - x0) + abs(e.y - y0) >= 4:
+                self._new_change()
                 self.items.append({"kind": self.tool, "x1": x0, "y1": y0,
                                    "x2": e.x, "y2": e.y, "color": self.color,
                                    "width": self.width})
@@ -816,20 +827,27 @@ class DrawingPanel(tk.Frame, AutoSaveMixin):
     def _erase_at(self, x, y):
         i = hit_test(self.items, x, y)
         if i is not None:
+            self._new_change()
             del self.items[i]
             self.redraw()
             self._touch()
 
     def _delete_sel(self):
         if self.sel is not None and 0 <= self.sel < len(self.items):
+            self._new_change()
             del self.items[self.sel]
             self.sel = None
             self.redraw()
             self._touch()
 
+    def _new_change(self):
+        self._redo_stack.clear()
+        del self._redo_stack[:-30]
+
     def _undo(self):
         if self._backup is not None:
             # 清空后的撤销：把备份恢复回来（弹窗承诺过"可以撤销一步找回"）
+            self._redo_stack.append(("clear", self._backup))
             self.items[:] = self._backup
             self._backup = None
             self.sel = None
@@ -837,15 +855,30 @@ class DrawingPanel(tk.Frame, AutoSaveMixin):
             self._touch()
             return
         if self.items:
-            self.items.pop()
+            self._redo_stack.append(("item", self.items.pop()))
+            del self._redo_stack[:-30]
             self.sel = None
             self.redraw()
             self._touch()
+
+    def _redo(self):
+        if not self._redo_stack:
+            return
+        kind, value = self._redo_stack.pop()
+        if kind == "clear":
+            self._backup = list(self.items)
+            self.items.clear()
+        else:
+            self.items.append(value)
+        self.sel = None
+        self.redraw()
+        self._touch()
 
     def _clear(self):
         if not self.items:
             return
         if messagebox.askyesno("清空画布", "确定清掉全部内容？（可以撤销一步找回）"):
+            self._new_change()
             self._backup = list(self.items)
             self.items.clear()
             self.sel = None

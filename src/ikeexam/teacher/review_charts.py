@@ -98,12 +98,14 @@ class ReviewWindow:
         self.top = tk.Toplevel(main.root)
         self.top.title(f"试卷评讲 · {exam.get('title', '')}")
         self.top.transient(main.root)
-        self.top.geometry("1200x780")
-        self.top.minsize(1000, 660)
+        self.top.geometry(f"1200x{min(780, self.top.winfo_screenheight() - 60)}")
+        self.top.minsize(min(1000, self.top.winfo_screenwidth() - 40),
+                         min(660, self.top.winfo_screenheight() - 40))
         self.top.configure(bg=BG)
         _iconify(self.top)
         self.top.protocol("WM_DELETE_WINDOW", self._close)
         self._build()
+        ui_theme.apply_to_tk(self.top, getattr(main.app, "ui_tokens", _UI))
         self._load()
 
     def _build(self):
@@ -313,7 +315,7 @@ class ReviewWindow:
         self.theory_detail.insert("1.0", "\n".join(lines))
 
     def _update_detail_font(self):
-        size = 14 if self.project_var.get() else 10
+        size = 22 if self.project_var.get() else 10
         for widget in (self.theory_detail, self.practice_detail, self.typing_detail):
             widget.configure(font=(FONT, size))
 
@@ -512,12 +514,14 @@ class ChartsWindow:
         self.top = tk.Toplevel(main.root)
         self.top.title(f"成绩图表 · {exam.get('title', '')}")
         self.top.transient(main.root)
-        self.top.geometry("1200x780")
-        self.top.minsize(1000, 660)
+        self.top.geometry(f"1200x{min(780, self.top.winfo_screenheight() - 60)}")
+        self.top.minsize(min(1000, self.top.winfo_screenwidth() - 40),
+                         min(660, self.top.winfo_screenheight() - 40))
         self.top.configure(bg=BG)
         _iconify(self.top)
         self.top.protocol("WM_DELETE_WINDOW", self._close)
         self._build()
+        ui_theme.apply_to_tk(self.top, getattr(main.app, "ui_tokens", _UI))
         self._load()
         self._schedule_refresh()
 

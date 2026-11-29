@@ -42,9 +42,14 @@ def main():
     no_token = api.post("/api/hello", json={"hostname": "WAITING-PC", "name": "待考学生",
                                             "seat": "01", "mac": "00-00-00-00-00-09"})
     assert no_token.status_code == 403 and no_token.get_json().get("session_expired"), no_token.get_json()
+    fresh_without_token = api.post("/api/hello", json={"hostname": "WAITING-PC", "name": "待考学生",
+                                            "seat": "01", "mac": "00-00-00-00-00-09",
+                                            "fresh_login": True})
+    assert fresh_without_token.status_code == 403, fresh_without_token.get_json()
+    assert db.verify_student("WAITING-PC", waiting_data["token"])
     fresh = api.post("/api/hello", json={"hostname": "WAITING-PC", "name": "待考学生",
                                         "seat": "01", "mac": "00-00-00-00-00-09",
-                                        "fresh_login": True})
+                                        "token": waiting_data["token"], "fresh_login": True})
     assert fresh.status_code == 200 and fresh.get_json().get("token"), fresh.get_json()
     assert fresh.get_json()["token"] != waiting_data["token"], fresh.get_json()
     assert not db.verify_student("WAITING-PC", waiting_data["token"])

@@ -130,12 +130,12 @@ check("全部确认后命令完成", status == "acked")
 
 print("== 6. 同一机器换学生成绩分开 ==")
 db.set_roster(eid, [("1", "受害者"), ("2", "攻击者"),
-                    ("1", "先来的"), ("2", "后来的")])
-_, first = hello(victim, "PC-SWAP", "先来的", "1")
+                    ("3", "先来的"), ("4", "后来的")])
+_, first = hello(victim, "PC-SWAP", "先来的", "3")
 victim.post("/api/theory/submit", headers={"X-Exam-Token": first["token"]},
             json={"host": "PC-SWAP", "exam_id": eid,
                   "answers": {str(qid): "B"}})
-_, second = hello(victim, "PC-SWAP", "后来的", "2", token=first["token"], fresh=True)
+_, second = hello(victim, "PC-SWAP", "后来的", "4", token=first["token"], fresh=True)
 check("换学生后参与者 ID 更新", second.get("participant_id") != first.get("participant_id"),
       second)
 check("换学生后会话令牌轮换", bool(second.get("token")) and second["token"] != first["token"], second)

@@ -248,8 +248,8 @@ class PressTask(tk.Frame):
         top = self.winfo_toplevel()
         # add="+" 不挤掉主界面自己的按键绑定；销毁时按 funcid 只解自己的
         self._key_bind_id = top.bind("<KeyPress>", self._on_key, add="+")
-        # 只按字母，顺便把输入法关掉（否则按一下字母就弹候选框）
-        self._old_ime = ime_off(top)
+        # 只按字母，顺便把实际接收按键的控件上输入法关掉。
+        self._old_ime = ime_off(self.target_label)
         self.bind("<Destroy>", self._cleanup)
 
         if self.finished:
@@ -320,7 +320,7 @@ class PressTask(tk.Frame):
         self.round_no += 1
         self._set_target_text(self.target[0], INK)
         self.card.config(highlightbackground=LINE, highlightthickness=3)
-        self.round_start = time.time()
+        self.round_start = time.monotonic()
         self.prog_label.config(text=f"第 {self.round_no} / {self.rounds} 轮")
         self.focus_set()          # 焦点收回来，别留在别处的输入框上
         self.skip_btn.pack(pady=(8, 0))
@@ -334,7 +334,7 @@ class PressTask(tk.Frame):
     def _tick_round(self):
         if not self.winfo_exists() or self.target is None:
             return
-        left = self.seconds - (time.time() - self.round_start)
+        left = self.seconds - (time.monotonic() - self.round_start)
         if left <= 0:
             self._miss()
             return
@@ -393,7 +393,7 @@ class PressTask(tk.Frame):
         self._after_id = self.after(450, self._next_round)
 
     def _hit(self):
-        reaction = time.time() - self.round_start
+        reaction = time.monotonic() - self.round_start
         st = self.st
         st["hits"] = int(st.get("hits") or 0) + 1
         st["_react_total"] = float(st.get("_react_total") or 0) + reaction
@@ -459,7 +459,7 @@ class PressTask(tk.Frame):
         # 离开按键题：把输入法还回去（中文打字、打名字测试都要用）
         if getattr(self, "_old_ime", None) is not None:
             try:
-                ime_restore(self.winfo_toplevel(), self._old_ime)
+                ime_restore(self.target_label, self._old_ime)
             except Exception:
                 pass
             self._old_ime = None
@@ -570,7 +570,7 @@ class TypingTask(tk.Frame):
     def _start(self):
         if self.finished:
             return
-        self.start_ts = time.time()
+        self.start_ts = time.monotonic()
         self.entry.config(state="normal")
         self.entry.focus_set()
         self.start_btn.config(state="disabled", bg=GRAY)
@@ -582,7 +582,7 @@ class TypingTask(tk.Frame):
     def _tick(self):
         if not self.winfo_exists() or self.finished or self.start_ts is None:
             return
-        used = time.time() - self.start_ts
+        used = time.monotonic() - self.start_ts
         if self.seconds <= 0:
             # 不限时：正计时（只显示已经用了多久），打完或点「做完了」结束
             m, s = divmod(int(used), 60)
@@ -595,8 +595,8 @@ class TypingTask(tk.Frame):
                 return
             m, s = divmod(int(left), 60)
             if left <= 3.0:
-                # 最后 3 秒强调：变红放大
-                self.cd_label.config(text=f"0:0{int(left + 0.999)}", fg=RED,
+                # 最后 3 秒强调：变红放大（仍用 divmod，避免超过 59 秒时格式错误）
+                self.cd_label.config(text=f"{m}:{s:02d}", fg=RED,
                                      font=(FONT, 34, "bold"))
             else:
                 self.cd_label.config(text=f"{m}:{s:02d}", fg=INK,
@@ -627,7 +627,7 @@ class TypingTask(tk.Frame):
         st["typed"] = typed
         st["correct_chars"] = correct
         st["accuracy"] = round(correct / typed * 100, 1) if typed else 0.0
-        minutes = max((time.time() - self.start_ts) / 60.0, 1 / 60)
+        minutes = max((time.monotonic() - self.start_ts) / 60.0, 1 / 60)
         st["wpm"] = round(correct / minutes, 1)
 
         # 范文高亮：打对的部分绿色，打错的部分红色
@@ -657,8 +657,8 @@ class TypingTask(tk.Frame):
             self._after_id = None
         self.finished = True
         self.st["finished"] = 1
-        self.st["elapsed_ms"] = int((time.time() - (self.start_ts or
-                                                    time.time())) * 1000)
+        self.st["elapsed_ms"] = int((time.monotonic() - (self.start_ts or
+                                                    time.monotonic())) * 1000)
         try:
             self.entry.config(state="disabled")
             self.done_btn.config(state="disabled")
@@ -861,7 +861,7 @@ class NameTypingTask(tk.Frame):
         self.entry.delete(0, "end")
         self.entry.focus_set()
         self._lock_input = False
-        self.step_start = time.time()
+        self.step_start = time.monotonic()
         if self.seconds > 0:
             self._tick()
         else:
@@ -871,15 +871,16 @@ class NameTypingTask(tk.Frame):
         if (not self.winfo_exists() or self.finished
                 or self._lock_input or self.seconds <= 0):
             return
-        left = self.seconds - (time.time() - self.step_start)
+        left = self.seconds - (time.monotonic() - self.step_start)
         if left <= 0:
             self._judge("")
             return
+        minutes, seconds = divmod(int(left), 60)
         if left <= 3.0:
-            self.cd_label.config(text=f"0:0{int(left + 0.999)}", fg=RED,
+            self.cd_label.config(text=f"{minutes}:{seconds:02d}", fg=RED,
                                  font=(FONT, 34, "bold"))
         else:
-            self.cd_label.config(text=f"0:{int(left):02d}", fg=INK,
+            self.cd_label.config(text=f"{minutes}:{seconds:02d}", fg=INK,
                                  font=(FONT, 24, "bold"))
         self._after_id = self.after(200, self._tick)
 
@@ -899,7 +900,7 @@ class NameTypingTask(tk.Frame):
                 pass
             self._after_id = None
         word = self.current_word().get("word", "")
-        elapsed = max(0.1, time.time() - self.step_start)
+        elapsed = max(0.1, time.monotonic() - self.step_start)
 
         def norm(s):
             return re.sub(r"[\s，。、！？!?,.;；:：'\"“”‘’]", "", str(s or ""))
@@ -945,7 +946,7 @@ class NameTypingTask(tk.Frame):
         self.entry.delete(0, "end")
         self.entry.focus_set()
         self._lock_input = False
-        self.step_start = time.time()       # 重新计时（限时任务也一样）
+        self.step_start = time.monotonic()       # 重新计时（限时任务也一样）
         if self.seconds > 0:
             self._tick()
 
@@ -1226,7 +1227,7 @@ class WhackMoleTask(tk.Frame):
         key = self.level_seq[li]
         p = self.level_params[key]
         if not self._t0:
-            self._t0 = time.time()
+            self._t0 = time.monotonic()
         self.level_label.config(
             text=f"第 {li + 1} / {len(self.level_seq)} 关 · {p['name']}")
         self.score_label.config(text=self._score_text())
@@ -1269,7 +1270,7 @@ class WhackMoleTask(tk.Frame):
         self.mole_up = True
         self.mole_bbox = (hx - size / 2, hy - size * 0.85,
                           hx + size / 2, hy + size * 0.15)
-        self.pop_time = time.time()
+        self.pop_time = time.monotonic()
         self._set_prog()
         self._after(self._escape, int(p.get("show_ms") or 1300))
 
@@ -1291,7 +1292,7 @@ class WhackMoleTask(tk.Frame):
     def _finish(self):
         self.finished = True
         self.st["finished"] = 1
-        self.st["elapsed_ms"] = int((time.time() - self._t0) * 1000) \
+        self.st["elapsed_ms"] = int((time.monotonic() - self._t0) * 1000) \
             if self._t0 else int(self.st.get("elapsed_ms") or 0)
         self._show_summary()
 
@@ -1430,7 +1431,7 @@ class WhackMoleTask(tk.Frame):
 
     def _hit(self):
         self.mole_up = False
-        reaction = time.time() - self.pop_time
+        reaction = time.monotonic() - self.pop_time
         st = self.st
         st["hits"] = int(st.get("hits") or 0) + 1
         st["_react_total"] = float(st.get("_react_total") or 0) + reaction
@@ -1478,7 +1479,7 @@ class WhackMoleTask(tk.Frame):
 
     def _touch_elapsed(self):
         if self._t0:
-            self.st["elapsed_ms"] = int((time.time() - self._t0) * 1000)
+            self.st["elapsed_ms"] = int((time.monotonic() - self._t0) * 1000)
 
     def _score_text(self):
         return (f"打中 {int(self.st.get('hits') or 0)} 只 · "

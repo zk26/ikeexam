@@ -16,7 +16,6 @@ import json
 import os
 import socket
 import sys
-import threading
 import time
 import urllib.request
 
@@ -321,44 +320,6 @@ def find_server(timeout=8, on_status=None, port=BEACON_PORT, fallback=None,
 
     say("❌ 没找到服务器")
     return None
-
-
-class Listener(threading.Thread):
-    """
-    后台持续监听服务器广播。
-    服务器换了 IP、或中途重启，靠它自动跟上。
-    """
-
-    def __init__(self, on_found, port=BEACON_PORT):
-        super().__init__(daemon=True)
-        self.on_found = on_found
-        self.port = port
-        self._stop = threading.Event()
-
-    def run(self):
-        s = _sock(broadcast=False, bind_port=self.port, timeout=0.5)
-        if s is None:
-            return          # 端口被占，监听线程直接退出
-        while not self._stop.is_set():
-            try:
-                data, addr = s.recvfrom(4096)
-            except socket.timeout:
-                continue
-            except Exception:
-                break
-            info = _parse(data, addr)
-            if info:
-                try:
-                    self.on_found(info)
-                except Exception:
-                    pass
-        try:
-            s.close()
-        except Exception:
-            pass
-
-    def stop(self):
-        self._stop.set()
 
 
 if __name__ == "__main__":

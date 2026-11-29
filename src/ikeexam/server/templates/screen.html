@@ -217,13 +217,22 @@ function drawDist(dist) {
 /* ---------- 倒计时（本地每秒走） ---------- */
 var clockEl = document.getElementById('clock');
 var left = clockEl ? parseInt(clockEl.dataset.left || '-1', 10) : -1;
+var clockTimer = null;
 function tick() {
   if (!clockEl || left < 0) return;
   var m = Math.floor(left / 60), s = left % 60;
   clockEl.textContent = (m < 10 ? '0' + m : m) + ':' + (s < 10 ? '0' + s : s);
-  if (left <= 0) { clockEl.classList.add('over'); return; }
+  clockEl.classList.toggle('over', left <= 0);
+  if (left <= 0) return;
   left--;
-  setTimeout(tick, 1000);
+  clearTimeout(clockTimer);
+  clockTimer = setTimeout(tick, 1000);
+}
+function resetClock(value) {
+  left = value;
+  clearTimeout(clockTimer);
+  if (clockEl) clockEl.classList.remove('over');
+  tick();
 }
 tick();
 
@@ -261,8 +270,16 @@ function refresh() {
       }
       if (clockEl && d.remaining !== null && d.remaining !== undefined
           && d.exam && d.exam.status === 'running') {
-        left = d.remaining;
+        resetClock(d.remaining);
         clockEl.style.display = '';
+      } else if (clockEl && d.exam && d.exam.status === 'paused') {
+        clearTimeout(clockTimer);
+        clockEl.textContent = '已暂停';
+        clockEl.classList.add('over');
+      } else if (clockEl && (!d.exam || d.exam.status === 'stopped')) {
+        clearTimeout(clockTimer);
+        clockEl.style.display = 'none';
+        clockEl.classList.remove('over');
       }
       // 统计
       setN('s-total', d.stats.students);

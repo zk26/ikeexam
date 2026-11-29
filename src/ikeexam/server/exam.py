@@ -147,28 +147,9 @@ def grade_exam(exam_id, sub_dir):
 
 
 def export_csv(exam_id, out_path):
-    """导出成绩 CSV"""
-    import csv
+    """兼容旧入口，统一使用当前成绩汇总导出。"""
     import db
-    subs = db.list_submissions(exam_id)
-    exam = db.get_exam(exam_id)
-    checks = json.loads(exam["checks"] or "[]")
-    ids = [c.get("id", f"第{i+1}项") for i, c in enumerate(checks)]
-
-    with open(out_path, "w", newline="", encoding="utf-8-sig") as f:
-        w = csv.writer(f)
-        w.writerow(["机器名"] + ids + ["总分", "满分", "得分率"])
-        for s in subs:
-            detail = json.loads(s["detail"] or "[]")
-            dmap = {d["id"]: d["got"] for d in detail}
-            line = [s["hostname"]] + [dmap.get(i, "") for i in ids]
-            full = s["full"] or 0
-            score = s["score"]
-            # full 或 score 为空时都不做除法（此前只防了 full==0，score=None 会 TypeError）
-            rate = f"{score / full * 100:.1f}%" if (full and score is not None) else "-"
-            line += [score if score is not None else "", full, rate]
-            w.writerow(line)
-    return out_path
+    return db.export_full_csv(exam_id, out_path)
 
 
 def _archive_component(value, fallback):

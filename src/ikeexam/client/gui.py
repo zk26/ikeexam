@@ -121,6 +121,18 @@ def fmt_time(sec):
     return f"{sec // 60:02d}:{sec % 60:02d}"
 
 
+def option_tag(index):
+    """0→A，25→Z，26→AA；选项再多也不会越界。"""
+    index = max(0, int(index))
+    tag = ""
+    while True:
+        index, rem = divmod(index, 26)
+        tag = chr(65 + rem) + tag
+        if index == 0:
+            return tag
+        index -= 1
+
+
 def _icon_path():
     """
     图标文件路径。
@@ -197,6 +209,9 @@ class App:
                 pass
         self.frame = None
         self.uiq = queue.Queue()          # 后台线程 -> UI 的安全通道
+        self.client.ui_scheduler = self.uiq.put
+        self.locked_root.ui_scheduler = self.uiq.put
+        self._ui_thread_id = threading.get_ident()
         self._auto_next_job = None
         self.banner = None                # 顶部断线横幅
         self._build_signature()
@@ -581,10 +596,7 @@ class App:
                 if self.client.practice_tasks():
                     self.switch_tab("practice")
                     self.auto_submit()
-        elif cur == "theory" and self.sheet:
-            self.submit_theory(force=True, quiet=True)
-        elif cur == "practice":
-            self.auto_submit()
+
 
     def on_status(self, msg):
         """自动发现/重连的进度"""
@@ -700,13 +712,11 @@ class App:
         badge = tk.Frame(card, bg=BLUE_L, highlightbackground=BLUE,
                          highlightthickness=1)
         badge.pack(pady=(0, 14))
-        tk.Label(badge, text="考生登录  /  STUDENT CHECK-IN", bg=BLUE_L,
+        tk.Label(badge, text="考生登录", bg=BLUE_L,
                  fg=BLUE_D, font=(FONT, 10, "bold"),
                  padx=14, pady=5).pack()
         tk.Label(card, text="iKeExam考试中心", bg=CARD,
-                 font=(FONT, 28, "bold"), fg=INK).pack(pady=(2, 6))
-        tk.Label(card, text="填写姓名和座位号，进入本场考试", bg=CARD,
-                 fg=GRAY_D, font=(FONT, 12)).pack(pady=(0, 22))
+                 font=(FONT, 28, "bold"), fg=INK).pack(pady=(2, 22))
 
         # 姓名
         row1 = tk.Frame(card, bg=CARD)
@@ -733,23 +743,11 @@ class App:
         self.login_tip = tk.Label(card, text="", bg=CARD, fg=RED,
                                   font=(FONT, 10))
         self.login_tip.pack(pady=(8, 0))
-        # 老师端配了「本场学生名单」时，姓名必须和名单一致才进得去
-        tk.Label(card, text="姓名要和老师端的本场名单一致（没配名单就不限制）",
-                 bg=CARD, fg=GRAY, font=(FONT, 9)).pack(pady=(2, 0))
-
-        session_note = tk.Frame(card, bg=GREEN_L)
-        session_note.pack(fill="x", pady=(10, 0))
-        tk.Label(session_note, text="无需机器凭证 · 每位考生独立登录 · 交卷后自动清除",
-                 bg=GREEN_L, fg=GREEN_D, font=(FONT, 9, "bold"),
-                 padx=10, pady=7).pack()
 
         tk.Button(card, text="进入考试", command=self.do_login,
                   bg=BLUE, fg="white", font=(FONT, 14, "bold"),
                   width=24, pady=12, relief="flat", cursor="hand2",
                   activebackground=BLUE_D).pack(pady=(16, 10))
-
-        tk.Label(card, text=f"本机: {self.cfg.hostname}（标识 {self.cfg.client_id}）",
-                 bg=CARD, fg=GRAY, font=(FONT, 9)).pack()
 
         self._exit_bar(card, "退出程序").pack(pady=(16, 0))
 
@@ -1063,9 +1061,20 @@ class App:
         self._build_submitting(len(jobs))
         self.root.after(100, self._pump_submit_events)
 
+    def _show_login_error(self, message):
+        """显式登录被名单/服务器拒绝时回登录页，不把学生困在连接页。"""
+        self.swap(self.build_login)
+        try:
+            self.login_tip.config(text=message, fg=RED)
+        except Exception:
+            pass
+
     def _on_connect_failed(self):
         """自动寻找失败 → 给手动输入的入口"""
         err = (self.client.state or {}).get("hello_error") or ""
+        if err and getattr(self.client, "_fresh_login", False):
+            self._show_login_error(err)
+            return
         if self._current_page() == "login":
             try:
                 self.login_tip.config(
@@ -1119,7 +1128,7 @@ class App:
 
         tk.Label(card, text="服务器地址", bg=CARD,
                  font=(FONT, 13, "bold")).pack(anchor="w")
-        tk.Label(card, text="形如 http://服务器IP:9000", bg=CARD,
+        tk.Label(card, text="http://IP:端口", bg=CARD,
                  fg=GRAY, font=(FONT, 10)).pack(anchor="w", pady=(2, 8))
 
         e = tk.Entry(card, font=(FONT, 13), width=30, relief="solid", bd=1)
@@ -1162,15 +1171,24 @@ class App:
                 if (not result.get("ok") or not isinstance(hello, dict)
                         or not hello.get("ok", True)):
                     message = hello.get("msg") if isinstance(hello, dict) else None
-                    tip.config(text=f"连接失败：{message or result.get('msg') or '服务器拒绝了登录'}。"
-                                    "请检查地址和网络后重试。", fg=RED)
-                    connect_btn.config(state="normal")
+                    message = message or result.get("msg") or "服务器拒绝了登录"
+                    if getattr(self.client, "_fresh_login", False):
+                        win.destroy()
+                        self._show_login_error(message)
+                    else:
+                        tip.config(text=f"连接失败：{message}。"
+                                        "请检查地址和网络后重试。", fg=RED)
+                        connect_btn.config(state="normal")
                     return
                 self.client.api = result["api"]
                 if not self.client._accept_hello(hello):
-                    tip.config(text=self.client.state.get("hello_error") or "登录失败",
-                               fg=RED)
-                    connect_btn.config(state="normal")
+                    message = self.client.state.get("hello_error") or "登录失败"
+                    if getattr(self.client, "_fresh_login", False):
+                        win.destroy()
+                        self._show_login_error(message)
+                    else:
+                        tip.config(text=message, fg=RED)
+                        connect_btn.config(state="normal")
                     return
                 win.destroy()
                 self._connected_once = True
@@ -1213,7 +1231,10 @@ class App:
         if not self._connected_once:
             return
         self.banner = tk.Frame(self.root, bg=_UI["coral"], height=34)
-        self.banner.pack(fill="x", side="top")
+        if getattr(self, "frame", None) is not None and self.frame.winfo_exists():
+            self.banner.pack(fill="x", side="top", before=self.frame)
+        else:
+            self.banner.pack(fill="x", side="top")
         self.banner.pack_propagate(False)
         tk.Label(self.banner,
                  text=f"连接已断开，正在自动重连…（{msg}）",
@@ -1977,6 +1998,11 @@ class App:
         def _sync_width(e):
             try:
                 self.scroll_canvas.itemconfigure(win, width=e.width)
+                wrap = max(160, e.width - 80)
+                if hasattr(self, "q_stem"):
+                    self.q_stem.config(wraplength=wrap)
+                for item in getattr(self, "vars", {}).get("_opt_boxes") or []:
+                    item["widget"].config(wraplength=wrap, justify="left")
             except Exception:
                 pass
 
@@ -2128,17 +2154,19 @@ class App:
         saved = self.sheet.get(q["id"])
         self.vars["_opt_boxes"] = []      # 选项外框（选中态高亮用）
 
+        option_wrap = max(160, self.scroll_canvas.winfo_width() - 80)
         if qt in ("single", "judge"):
             v = tk.StringVar(value=saved or "")
             for i, opt in enumerate(q["options"] or []):
-                tag = "ABCD"[i]
+                tag = option_tag(i)
                 img_name, opt_text = self._parse_img_opt(opt)
                 # 外层卡片框：选中的那项变蓝底 + 蓝边 + 右侧打勾，
                 # 老样式只有一个系统小圆点，学生经常看不出自己选了没选
                 box, row, mark = self._opt_box()
-                rb = tk.Radiobutton(row, text=opt_text, variable=v, value=tag,
+                rb = tk.Radiobutton(row, text=f"{tag}. {opt_text}", variable=v, value=tag,
                                     bg=CARD, font=(FONT, 13), fg=INK,
-                                    anchor="w", selectcolor=CARD,
+                                    anchor="w", justify="left", wraplength=option_wrap,
+                                    selectcolor=CARD,
                                     activebackground=CARD, cursor="hand2",
                                     highlightthickness=0, bd=0,
                                     command=lambda vv=v: (self.save_current(vv.get()),
@@ -2157,15 +2185,16 @@ class App:
             vs = []
             picked = set(saved or "")
             for i, opt in enumerate(q["options"] or []):
-                tag = "ABCD"[i]
+                tag = option_tag(i)
                 img_name, opt_text = self._parse_img_opt(opt)
                 box, row, mark = self._opt_box()
                 bv = tk.BooleanVar(value=(tag in picked))
-                cb = tk.Checkbutton(row, text=opt_text, variable=bv,
+                cb = tk.Checkbutton(row, text=f"{tag}. {opt_text}", variable=bv,
                                     bg=CARD, font=(FONT, 13), fg=INK,
-                                    anchor="w", selectcolor=CARD,
+                                    anchor="w", justify="left", wraplength=option_wrap,
+                                    selectcolor=CARD,
                                     activebackground=CARD, cursor="hand2",
-                                    highlightthickness=0, bd=0,
+                                    highlightthickness=0, bd=0, takefocus=True,
                                     command=lambda: (self.save_multi(),
                                                      self._paint_opt_boxes()))
                 cb.pack(side="left", fill="x", expand=True)
@@ -2177,6 +2206,8 @@ class App:
                                     lambda p, w=cb: self._set_opt_img(w, p))
                 vs.append((tag, bv))
             self.vars["_multi"] = vs
+            self.opt_frame.bind("<KeyPress>", self._on_multi_key)
+            self.opt_frame.focus_set()
             self._paint_opt_boxes()
 
         elif qt == "code":
@@ -2190,6 +2221,7 @@ class App:
             e = tk.Entry(self.opt_frame, textvariable=v,
                          font=(FONT, 14), width=44)
             e.pack(anchor="w", pady=6)
+            e.bind("<Return>", lambda _event: self.next_q())
             # 输入即存本地（不发网络请求）
             v.trace_add("write", lambda *_: self.save_current(v.get()))
             self.vars["_cur"] = v
@@ -2301,6 +2333,7 @@ class App:
             txt.configure(state="disabled")
 
         entries = []
+        code_widgets = []
         pat = re.compile(r"_{4,}")
         for line in code.split("\n"):
             pos = 0
@@ -2318,14 +2351,15 @@ class App:
                              highlightthickness=2,
                              highlightbackground="#fbbf24")
                 e.bind("<KeyRelease>", lambda ev: self.save_code_blanks())
-                e.bind("<Return>", lambda ev: self.run_code())
+                e.bind("<Return>", lambda ev, index=i: self._advance_code_blank(index))
                 txt.window_create("end", window=e)
                 entries.append(var)
+                code_widgets.append(e)
                 pos = m.end()
             _append(line[pos:] + "\n")
 
         self.vars["_code_entries"] = entries
-        self.vars["_code_widgets"] = []
+        self.vars["_code_widgets"] = code_widgets
         self.vars["_code_q"] = q
 
         # ---- 控制台：输入 + 运行 + 输出 ----
@@ -2346,27 +2380,17 @@ class App:
 
         runbar = tk.Frame(con, bg="#0f172a")
         runbar.pack(fill="x", padx=12, pady=8)
-        # 提前检测本机有没有能用的 Python（微软商店占位程序不算）
-        try:
-            import runner as _runner
-            _has_py = bool(_runner.detect().get("python"))
-        except Exception:
-            _has_py = True      # 检测本身出错时别拦着学生
+        # Python 检测会启动子进程，放后台，避免卡住界面。
         self.run_btn = tk.Button(
             runbar, text="▶ 运行代码", command=self.run_code,
-            bg=GREEN if _has_py else GRAY, fg="white",
-            font=(FONT, 11, "bold"),
-            padx=16, pady=5, relief="flat",
-            cursor="hand2" if _has_py else "arrow",
-            activebackground=GREEN_D, state="normal" if _has_py else "disabled")
+            bg=GREEN, fg="white", font=(FONT, 11, "bold"),
+            padx=16, pady=5, relief="flat", cursor="hand2",
+            activebackground=GREEN_D, state="disabled")
         self.run_btn.pack(side="left")
         self.run_status = tk.Label(runbar, text="", bg="#0f172a", fg=GRAY,
                                    font=(FONT, 10))
         self.run_status.pack(side="left", padx=12)
-        if not _has_py:
-            self.run_status.config(
-                text="本机没装 Python，无法运行（不影响作答和评分）",
-                fg="#fbbf24")
+        self._start_runner_detection(self.run_btn, self.run_status)
 
         tk.Label(con, text="输出", bg="#0f172a", fg=GRAY,
                  font=(FONT, 10)).pack(anchor="w", padx=12)
@@ -2376,6 +2400,31 @@ class App:
         self.run_out.pack(fill="x", padx=12, pady=(2, 10))
         self.run_out.insert("1.0", "点「运行代码」，输出显示在这里")
         self.run_out.configure(state="disabled")
+
+    def _start_runner_detection(self, button, status):
+        def work():
+            try:
+                import runner
+                env = runner.detect()
+            except Exception:
+                env = {"python": sys.executable or "python"}
+            self.uiq.put(lambda: self._apply_runner_detection(button, status, env))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _apply_runner_detection(self, button, status, env):
+        try:
+            if not button.winfo_exists():
+                return
+            has_python = bool(env.get("python"))
+            button.config(state="normal" if has_python else "disabled",
+                          bg=GREEN if has_python else GRAY,
+                          cursor="hand2" if has_python else "arrow")
+            if not has_python:
+                status.config(text="本机没装 Python，无法运行（不影响作答和评分）",
+                              fg="#fbbf24")
+        except Exception:
+            pass
 
     def _highlight_blanks(self, txt, code):
         """把代码里的 ____ 标黄"""
@@ -2388,14 +2437,21 @@ class App:
         txt.configure(state="disabled")
 
     def _focus_blank(self, n):
-        """回车跳到第 n 个空（0 起）"""
+        """焦点移到第 n 个空（0 起）。"""
         try:
             ws = self.vars.get("_code_widgets", [])
             if 0 <= n < len(ws):
                 ws[n].focus_set()
                 ws[n].icursor("end")
+                return True
         except Exception:
             pass
+        return False
+
+    def _advance_code_blank(self, index):
+        if not self._focus_blank(index + 1):
+            self.next_q()
+        return "break"
 
     def save_code_blanks(self):
         """把各空的答案拼成 '答案1||答案2' 保存"""
@@ -2428,20 +2484,22 @@ class App:
         except Exception:
             pass
         self.root.update_idletasks()
+        # Tk 控件只能在主线程读；后台线程只使用这份不可变快照。
+        try:
+            stdin_data = self.stdin_box.get("1.0", "end").rstrip("\n")
+        except Exception:
+            stdin_data = q.get("stdin_data") or ""
 
         # 后台线程跑，避免界面卡死
         def work():
             import runner
             try:
                 code = runner.fill_blanks(q.get("code") or "", answers)
-                # 控制台「输入」框里的内容就是程序 input() 读的数据
-                try:
-                    stdin_data = self.stdin_box.get("1.0", "end").rstrip("\n")
-                except Exception:
-                    stdin_data = q.get("stdin_data") or ""
                 # 题目里可以带 timeout 字段，程序大题给更长时间
                 to = int(q.get("timeout") or 0) or None
                 r = runner.run(code, lang, stdin_data, timeout=to)
+            except Exception as exc:
+                r = {"ok": False, "out": "", "err": "", "msg": str(exc)}
             finally:
                 self._running_code = False
             self.uiq.put(lambda: self._show_run_result(r, lang))
@@ -2475,6 +2533,19 @@ class App:
     def save_multi(self):
         tags = [t for t, bv in self.vars.get("_multi", []) if bv.get()]
         self.save_current("".join(tags))
+
+    def _on_multi_key(self, event):
+        """多选快捷键：A–Z 切换对应选项（前 26 项）。"""
+        key = (event.char or "").upper()
+        if len(key) != 1 or not "A" <= key <= "Z":
+            return None
+        for tag, variable in self.vars.get("_multi") or []:
+            if tag == key:
+                variable.set(not variable.get())
+                self.save_multi()
+                self._paint_opt_boxes()
+                return "break"
+        return None
 
     def _cancel_auto_next(self):
         if self._auto_next_job is None:
@@ -2638,12 +2709,36 @@ class App:
         理论题 + 全部实操题（没做的按缺卷 0 分）+ 打字统计。
         """
         ok = True
+        snapshot = {}
+
+        def capture_answers():
+            # 只在主线程接触 AnswerSheet/Tk 关联状态，后台仅使用快照。
+            try:
+                sheet = self.sheet
+                snapshot["has_theory"] = bool(sheet and sheet.total())
+                snapshot["payload"] = sheet.payload() if snapshot["has_theory"] else {}
+            except Exception as exc:
+                snapshot["error"] = str(exc)
+            finally:
+                snapshot["ready"].set()
+
+        snapshot["ready"] = threading.Event()
+        if threading.get_ident() == getattr(self, "_ui_thread_id", None):
+            capture_answers()
+        else:
+            self.uiq.put(capture_answers)
+            if not snapshot["ready"].wait(timeout=3):
+                self._log_only("强制交卷：等待主线程答案快照超时")
+                return False
+        if snapshot.get("error"):
+            self._log_only(f"强制交卷：答案快照失败 {snapshot['error']}")
+            return False
         try:
             eid = exam_id or self._current_exam_id()
-            if self.sheet and self.sheet.total() and eid:
+            if snapshot.get("has_theory") and eid:
                 if self.client.flush_answers() is False:
                     ok = False
-                result = self.client.api.submit_theory(eid, self.sheet.payload())
+                result = self.client.api.submit_theory(eid, snapshot["payload"])
                 if not result.get("ok"):
                     ok = False
                     self._log_only(f"强制交卷：理论题失败 {result.get('msg')}")
@@ -2724,7 +2819,38 @@ class App:
             "交卷将一次性提交全部成绩（理论题 + 全部实操题 + 打字练习）。\n\n"
             "确定交卷吗？")
 
+    def _claim_submission(self):
+        """原子占用提交入口；后台队列运行时 state 也保持互斥。"""
+        lock = getattr(self, "_submission_lock", None)
+        if lock is None:
+            lock = threading.Lock()
+            self._submission_lock = lock
+        if not lock.acquire(blocking=False):
+            return False
+        if self.client.state.get("submitting"):
+            lock.release()
+            return False
+        self.client.state["submitting"] = True
+        return True
+
+    def _release_submission_claim(self):
+        lock = getattr(self, "_submission_lock", None)
+        if lock is not None and lock.locked():
+            lock.release()
+        if getattr(self, "_submit_evq", None) is None:
+            self.client.state["submitting"] = False
+
     def submit_all(self):
+        """提交入口互斥，避免连点/超时/老师命令并发创建多套队列。"""
+        if not self._claim_submission():
+            messagebox.showinfo("正在提交", "正在提交中，请稍等，不要重复点击。")
+            return
+        try:
+            self._submit_all_locked()
+        finally:
+            self._release_submission_claim()
+
+    def _submit_all_locked(self):
         """
         导航栏上的「交卷」：不管在哪个页面点，都一次性提交全部内容
         （理论题 + 全部实操题 + 打字练习的统计 + 画板作品）。
@@ -2737,9 +2863,6 @@ class App:
             messagebox.showerror("交卷失败", "尚未进入考试，无法交卷。")
             return
         self.exam_id = submission_exam
-        if self.client.state.get("submitting"):
-            messagebox.showinfo("正在提交", "正在提交中，请稍等，不要重复点击。")
-            return
         if self.client.is_submitted(submission_exam):
             messagebox.showinfo("已交卷",
                                 "你已经交过卷了，请等待老师结束考试。")
@@ -3025,12 +3148,22 @@ class App:
             pass
 
     def submit_theory(self, force=False, quiet=False):
+        """与整场交卷共用互斥入口，避免重复提交理论题。"""
+        if not self.sheet:
+            return True
+        if not self._claim_submission():
+            messagebox.showinfo("正在提交", "正在提交中，请稍等，不要重复点击。")
+            return False
+        try:
+            return self._submit_theory_locked(force=force, quiet=quiet)
+        finally:
+            self._release_submission_claim()
+
+    def _submit_theory_locked(self, force=False, quiet=False):
         """
         交理论题：先把攒下的答案全部同步，再通知服务端。
         :return: True 成功（或用户确认）；False 用户取消
         """
-        if not self.sheet:
-            return True
         un = self.sheet.unanswered()
         if un and not force:
             msg = f"还有 {len(un)} 题未作答：\n第 {', '.join(map(str, un[:10]))} 题"
@@ -3063,8 +3196,7 @@ class App:
     # ---------- 界面 2.8：考试暂停 ----------
     def build_paused(self):
         """老师暂停考试时显示"""
-        prev = self.client.state.get("phase") or "theory"
-        self.client.state["_prev_phase"] = prev
+        self.client.state.setdefault("_prev_phase", "theory")
 
         def b(p):
             top = tk.Frame(p, bg=_UI["lemon"], height=56)
@@ -3079,12 +3211,8 @@ class App:
             card.place(relx=0.5, rely=0.45, anchor="center")
             tk.Label(card, text="考试已暂停", bg=CARD, fg=ORANGE,
                      font=(FONT, 22, "bold")).pack(pady=(0, 10))
-            tk.Label(card, text="计时已停止，请等待老师恢复考试", bg=CARD, fg=GRAY,
+            tk.Label(card, text="计时已停止 · 已保存", bg=CARD, fg=GRAY,
                      font=(FONT, 12)).pack()
-            tk.Label(card, text=("考试暂停中，可以最小化窗口休息一下；"
-                                 "已作答内容都已保存"),
-                     bg=CARD, fg=GRAY, wraplength=420, justify="center",
-                     font=(FONT, 11)).pack(pady=(8, 0))
         self.swap(b)
 
     # ---------- 界面 3：实操题（导航里的一个标签）----------
@@ -3190,7 +3318,7 @@ class App:
                     relief="flat", cursor="hand2", padx=8, pady=6,
                     command=lambda x=i: self.switch_task(x))
                 btn.pack(fill="x", pady=2)
-            tk.Label(side, text="点题号切换；提交后显示「已交」",
+            tk.Label(side, text="[已交] 已提交 · 点题号切换",
                      bg=CARD, fg=GRAY, font=(FONT, 9),
                      wraplength=200, justify="left").pack(anchor="w", pady=(8, 0))
 
@@ -3576,17 +3704,38 @@ class App:
         self._open_folder(self.client.exam_dir(self.exam_id))
 
     def auto_submit(self):
-        """时间到自动提交，不弹窗（多道题就每道都交一次）"""
-        tasks = self.client.practice_tasks()
-        ok = False
-        info = ""
-        for t in (tasks or [None]):
-            ok, info = self.client.auto_submit(t)
-            if not ok:
-                break
-        self._say(("时间到，已自动提交" if ok
-                   else f"时间到，自动提交失败：{info}"),
-                  GREEN if ok else RED)
+        """时间到自动提交：后台逐题重试，不阻塞界面、不漏交后面的题。"""
+        if getattr(self, "_auto_submit_running", False) or self.client.state.get("submitting"):
+            return
+        tasks = list(self.client.practice_tasks() or [None])
+        identity = (self.client.identity, self.client.generation)
+        self._auto_submit_running = True
+
+        def work():
+            ok_all = True
+            last_info = ""
+            for task in tasks:
+                done = False
+                for attempt in range(3):
+                    if identity != (self.client.identity, self.client.generation):
+                        ok_all = False
+                        last_info = "考生身份已切换"
+                        break
+                    try:
+                        done, last_info = self.client.auto_submit(task)
+                    except Exception as exc:
+                        done, last_info = False, str(exc)
+                    if done:
+                        break
+                    if attempt < 2:
+                        time.sleep(0.8)
+                if not done:
+                    ok_all = False
+            self._auto_submit_running = False
+            text = "时间到，已自动提交" if ok_all else f"时间到，自动提交失败：{last_info}"
+            self.uiq.put(lambda: self._say(text, GREEN if ok_all else RED))
+
+        threading.Thread(target=work, daemon=True).start()
 
     def _say(self, text, color=None):
         """更新状态文字（界面可能已经切走，没有这个控件就忽略）"""
@@ -3635,8 +3784,6 @@ class App:
                       bg=BLUE, fg=INK, font=(FONT, 12, "bold"),
                       padx=20, pady=8, relief="flat", cursor="hand2",
                       activebackground=BLUE_D).pack(pady=(26, 6))
-            tk.Label(card, text="（下一场考试由老师在控制台点「开始考试」拉起）",
-                     bg=CARD, fg=GRAY, font=(FONT, 9)).pack()
             # 考试已结束，可以退出了
             self._exit_bar(card, "退出程序").pack(pady=(28, 0))
         self.swap(b)

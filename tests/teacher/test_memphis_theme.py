@@ -46,6 +46,14 @@ def main():
         assert not style.map("Exam.TNotebook.Tab", "expand")
         assert int(style.lookup("Thin.TScrollbar", "width")) == 8
         assert style.lookup("Card.TLabelframe", "relief") == "solid"
+        for style_name in ("TEntry", "TSpinbox", "TCombobox"):
+            assert str(style.lookup(style_name, "fieldbackground", ["selected"])).lower() == "#2563eb"
+            assert str(style.lookup(style_name, "foreground", ["selected"])).lower() == "#ffffff"
+        nested_text = tk.Text(ttk.Frame(root), bg=tokens["surface"])
+        nested_text.pack()
+        ui_theme.apply_to_tk(root)
+        assert str(nested_text.cget("selectbackground")).lower() == "#2563eb"
+        assert str(nested_text.cget("selectforeground")).lower() == "#ffffff"
         ui_theme.apply_theme(root, base_size=11)
         body_font = tkfont.Font(root=root, font=ttk.Style(root).lookup("TLabel", "font"))
         assert body_font.actual("size") == 11

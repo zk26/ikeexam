@@ -126,6 +126,8 @@ class ExcelGrader(BaseGrader):
     def check_font(self, r):
         """字体/字号/加粗/斜体/颜色"""
         exp = r.get("expect", {})
+        if "color" in exp and self._norm_color(exp["color"]) is None:
+            return 0, "颜色规则配置错误：缺少期望颜色"
         flat = self._cells(r)
 
         ok, total, msgs = 0, 0, []
@@ -167,6 +169,8 @@ class ExcelGrader(BaseGrader):
     def check_fill(self, r):
         """单元格填充色"""
         want = self._norm_color(r.get("expect", {}).get("color", r.get("color")))
+        if want is None:
+            return 0, "颜色规则配置错误：缺少期望颜色"
         bad = []
         for c in self._cells(r):
             got = None

@@ -217,6 +217,10 @@ def cmd_grade(args):
         print("❌ 规则文件里没有 checks")
         return 1
 
+    etype = EXT_TYPE.get(os.path.splitext(args.file)[1].lower())
+    if not etype:
+        print("不支持的文件类型，仅支持 .docx / .xlsx / .xlsm / .pptx")
+        return 1
     from ikeexam.graders import grader_for
     g = grader_for(args.file)
     total, detail = g.run(checks)
