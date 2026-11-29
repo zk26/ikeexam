@@ -10,6 +10,7 @@ from unittest import mock
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
+from ikeexam import __version__
 from ikeexam.teacher import teacher_app as mod
 
 
@@ -25,7 +26,7 @@ def main():
 
         api = SimpleNamespace(ping=mock.Mock(side_effect=[
             {"ok": False, "msg": "offline"},
-            {"ok": True, "version": "2.2.1"},
+            {"ok": True, "version": __version__},
         ]))
         app = object.__new__(mod.TeacherApp)
         app.api = api

@@ -4,8 +4,8 @@
 
 | 安装程序 | 脚本 | 产物 | 面向 |
 | --- | --- | --- | --- |
-| 学生端 | `build_setup.bat` → `ikeexam_student.iss` | `ikeexam-setup.exe` | 学生机（答题） |
-| 老师端（Windows 桌面版） | `build_teacher.bat` → `ikeexam_teacher.iss` | `ikeexam-teacher-setup.exe` | 老师机（管理，原生桌面界面） |
+| 学生端 `iKeExam考试中心` | `build_setup.bat` → `ikeexam_student.iss` | `ikeexam-setup.exe` | 学生机（答题） |
+| 老师端 `iKeExam` | `build_teacher.bat` → `ikeexam_teacher.iss` | `ikeexam-teacher-setup.exe` | 老师机（管理，原生桌面界面） |
 
 > 作者：大茂小可 · 小可 · 网站：https://www.ikee002.top/ · 仓库：https://github.com/zk26/ikeexam
 
@@ -52,24 +52,40 @@
 
 - **内置 Python 运行时**：目标机未装 Python 也能直接运行；
 - **一键安装**：学生端默认装到 `%LOCALAPPDATA%\ikeexam-student`，老师端装到 `%LOCALAPPDATA%\ikeexam-teacher`，无需管理员权限；
-- **快捷方式**：桌面快捷方式默认勾选；开始菜单使用 `iKeExam` / `iKeExam 学生端` 应用文件夹，主程序与卸载入口都放在文件夹内；
+- **快捷方式与卸载入口**：学生端桌面名称为 `iKeExam考试中心`，老师端为 `iKeExam`；卸载程序名称分别为 `UNiKeExam考试中心` 与 `UNiKeExam`，主程序和卸载入口均放入对应开始菜单文件夹；
 - **安全关闭进程**：安装与卸载使用 Inno Setup 自身的 `CloseApplications`/Restart Manager 处理占用本安装文件的进程；不执行安装目录中的 PowerShell、批处理或其他脚本；
 - **升级保留数据**：v1 默认目录 `%LOCALAPPDATA%\ikeexam` 中的已知配置、数据库、凭据、答卷和资源会补迁到对应新目录；只补缺失文件，不覆盖现有内容，也不删除旧目录。题库、素材和题目图片种子同样只补缺；
 - **支持卸载**：控制面板 / 开始菜单均可卸载；卸载时默认保留本地内容，也可选择全部删除；
 - **静默全部删除**：卸载程序追加 `/DELETEALL` 参数即可不弹窗直接清理全部本地内容；
 - **界面语言**：简体中文。
 
-## 五、自定义
+## 五、自动升版与发布构建
+
+在仓库根目录运行：
+
+```bash
+python installer/release.py
+```
+
+脚本默认将补丁版本加一，同步 `src/ikeexam/__init__.py` 与两个 `.iss`，依次构建两端安装包，并在 `installer/release-assets.json` 记录最终版本、文件大小和 SHA-256。
+
+```bash
+python installer/release.py --bump minor   # 2.2.3 → 2.3.0
+python installer/release.py --version 3.0.0
+python installer/release.py --skip-build   # 只同步版本号
+```
+
+## 六、自定义
 
 | 想改什么 | 改哪里 |
 | --- | --- |
-| 版本号 | 对应 `.iss` 顶部 `#define MyAppVersion` |
+| 版本号 | 运行 `python installer/release.py` 自动递增并同步；不要分别手改 `.iss` |
 | 默认安装目录 | `[Setup]` 的 `DefaultDirName` |
 | 是否需要管理员权限 | `PrivilegesRequired`（`lowest` 普通 / `admin` 强制） |
 | 桌面快捷方式默认是否勾选 | `[Tasks]` 的 `desktopicon` 任务（默认勾选） |
 | 内置 Python 版本 | 对应 `build_*.bat` 顶部 `PY_VER`（同步 `PY_URL` 与 `python311._pth` 文件名） |
 
-## 六、注意事项
+## 七、注意事项
 
 1. 两端应用根与源码均不授予 Users 写权限；老师端仅 `题库`、`materials`、`qimg` 保留 `users-modify`。安装账户在自身 `%LOCALAPPDATA%` 中仍有完全控制权，可正常写配置、凭据和答卷。
 2. `auth.json`、`secret.key`、`exam.db` 等由应用运行时创建，安装器不预生成凭据或会话文件，也不执行机器级 ACL 修改。若部署为多名教师共用同一 Windows 账户，仍共享这些运行时凭据；需要跨账户隔离时应采用每账户独立部署或应用外的受限数据目录。

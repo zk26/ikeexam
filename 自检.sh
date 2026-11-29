@@ -46,7 +46,7 @@ def warn(message):
 
 
 print("==========================================")
-print("  ikee考务中心 部署自检")
+print("  iKeExam 部署自检")
 print(f"  服务器: http://{server or '本机'}:{port}")
 print("==========================================")
 

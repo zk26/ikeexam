@@ -3,18 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>登录 · ikee考务中心</title>
+<title>登录 · iKeExam</title>
 <style>
 :root{
   --cream:#FCF8F2;--white:#FFFFFF;--navy:#27324A;--muted:#5F6B7D;
-  --mint:#E9FBF1;--green:#20C46A;--sky:#E6F7FB;--blue:#38BDF8;
+  --mint:#E6F4F1;--green:#0F766E;--sky:#E6F7FB;--blue:#38BDF8;
   --coral:#FFB4AA;--danger:#C2414B;--lemon:#F1F9D8;--yellow:#F6C945;
   --lavender:#E6E6FA;--purple:#8B7CF6;--shadow:5px 5px 0 var(--navy);
   --font:"Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Segoe UI",system-ui,sans-serif;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 body{min-height:100vh;min-height:100svh;display:grid;place-items:center;padding:32px 20px;
-     font-family:var(--font);background:var(--cream);color:var(--navy);isolation:isolate}
+     background-color:var(--cream);background-image:radial-gradient(#DCE7E3 1px,transparent 1px);
+     background-size:22px 22px;color:var(--navy);isolation:isolate}
 ::selection{background:var(--yellow);color:var(--navy)}
 .decor{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none}
 .geo{position:absolute;display:block}
@@ -31,12 +32,12 @@ body{min-height:100vh;min-height:100svh;display:grid;place-items:center;padding:
 .cross::after{content:"";position:absolute;inset:-2px;background:var(--blue);
               border:2px solid var(--navy);border-radius:3px;transform:rotate(90deg)}
 .card{position:relative;z-index:1;width:min(100%,440px);padding:34px 36px 30px;
-      background:var(--white);border:2px solid var(--navy);border-radius:16px;
-      box-shadow:var(--shadow)}
+      background:var(--white);border:2px solid var(--green);border-radius:16px;
+      box-shadow:6px 6px 0 #CDE7E1}
 .logo{display:block;width:116px;height:auto;margin:0 auto 16px}
 .auth-badge{display:flex;width:max-content;margin:0 auto 10px;padding:4px 12px;
-     border:2px solid var(--navy);border-radius:999px;background:var(--lemon);
-     font-size:.75rem;font-weight:800;letter-spacing:.08em}
+     border:2px solid var(--green);border-radius:999px;background:var(--mint);
+     color:#0B5D57;font-size:.75rem;font-weight:800;letter-spacing:.08em}
 h1{font-size:1.65rem;line-height:1.3;text-align:center;font-weight:800}
 .sub{margin-top:7px;text-align:center;color:var(--muted);font-size:.875rem}
 form{display:grid;gap:14px;margin-top:26px}
@@ -45,10 +46,10 @@ input{width:100%;min-height:46px;padding:11px 13px;border:2px solid var(--navy);
       border-radius:12px;background:var(--white);color:var(--navy);
       font:400 .9375rem var(--font)}
 input::placeholder{color:var(--muted);opacity:1}
-input:focus{box-shadow:4px 4px 0 var(--blue)}
+input:focus{box-shadow:4px 4px 0 #A7D8CB}
 :where(input,button,a):focus-visible{outline:3px solid var(--navy);outline-offset:3px}
 .btn{min-height:48px;margin-top:4px;border:2px solid var(--navy);border-radius:12px;
-     background:var(--green);color:var(--navy);box-shadow:var(--shadow);cursor:pointer;
+     background:var(--green);color:#FFFFFF;box-shadow:4px 4px 0 #CDE7E1;cursor:pointer;
      font:800 1rem var(--font);transition:transform .16s ease,box-shadow .16s ease}
 .btn:hover{transform:translate(-1px,-1px);box-shadow:6px 6px 0 var(--navy)}
 .btn:active{transform:translate(3px,3px);box-shadow:2px 2px 0 var(--navy)}
@@ -84,7 +85,7 @@ code{padding:2px 6px;border:1px solid var(--navy);border-radius:6px;
   <span class="geo cross"></span>
 </div>
 <main class="card">
-  <img class="logo" src="/static/logo.png" alt="ikee考务中心">
+  <img class="logo" src="/static/logo.png" alt="iKeExam">
   <div class="auth-badge">HELLO, TEACHER</div>
   <h1>欢迎回到考务中心</h1>
   <p class="sub">老师端登录</p>

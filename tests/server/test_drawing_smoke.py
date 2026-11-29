@@ -44,7 +44,8 @@ db.upsert_student("DRAWPC", "127.0.0.1", "", name="小明", seat="1")
 db.bind_exam(eid)
 
 d = api.post("/api/hello", json={"hostname": "DRAWPC", "ip": "127.0.0.1",
-                                 "mac": "", "name": "小明", "seat": "1"})
+                                 "mac": "", "name": "小明", "seat": "1",
+                                 "fresh_login": True})
 h = d.get_json()
 _auth = {"X-Exam-Token": h.get("token", "")}
 check("hello 下发 has_drawing", h["exam"].get("has_drawing") is True)

@@ -272,6 +272,11 @@ def init():
         progress_json TEXT DEFAULT '{}'
     );
 
+    CREATE TABLE IF NOT EXISTS student_logouts (
+        hostname   TEXT PRIMARY KEY,
+        created_at REAL
+    );
+
     CREATE TABLE IF NOT EXISTS submissions (
         id          INTEGER PRIMARY KEY AUTOINCREMENT,
         student_id  INTEGER,
@@ -1222,8 +1227,9 @@ def _token_hash(token):
 
 
 def register_student(hostname, ip, mac, name=None, seat=None, token=None,
-                     preserve_profile=False, clear_participant=False):
-    """验证机器令牌并登记学生，返回 (ok, msg, token)。"""
+                     preserve_profile=False, clear_participant=False,
+                     allow_reissue=False, rotate_token=False):
+    """登记学生并签发会话令牌；显式登录可替换旧会话。"""
     hostname = (hostname or "").strip()
     if not hostname:
         return False, "缺少机器标识", None
@@ -1236,14 +1242,17 @@ def register_student(hostname, ip, mac, name=None, seat=None, token=None,
         _migrate_student_id(hostname, mac, ip)
     with _transaction() as c:
         row = c.execute("SELECT * FROM students WHERE hostname=?", (hostname,)).fetchone()
+        valid = bool(row and row["token_hash"] and supplied and secrets.compare_digest(
+            row["token_hash"], _token_hash(supplied)))
         if row and row["token_hash"]:
-            if not supplied or not secrets.compare_digest(row["token_hash"], _token_hash(supplied)):
+            if not valid and not allow_reissue:
                 return False, "机器凭证无效，请重新连接或联系老师重置", None
         elif row:
-            if not row["ip"] or row["ip"] != ip:
-                return False, "这台机器已在其他地址登记，请联系老师重置", None
-            if row["mac"] and mac and row["mac"].lower() != str(mac).lower():
-                return False, "机器信息不一致，请联系老师重置", None
+            if not allow_reissue:
+                if not row["ip"] or row["ip"] != ip:
+                    return False, "这台机器已在其他地址登记，请联系老师重置", None
+                if row["mac"] and mac and row["mac"].lower() != str(mac).lower():
+                    return False, "机器信息不一致，请联系老师重置", None
         else:
             total = c.execute("SELECT COUNT(*) FROM students").fetchone()[0]
             if total >= MAX_STUDENTS:
@@ -1257,7 +1266,7 @@ def register_student(hostname, ip, mac, name=None, seat=None, token=None,
         if clear_participant:
             c.execute("UPDATE students SET participant_id=0, participant_exam_id=0 "
                       "WHERE hostname=?", (hostname,))
-        if not row or not row["token_hash"]:
+        if not row or not row["token_hash"] or rotate_token or not valid:
             issued = secrets.token_urlsafe(32)
             c.execute("UPDATE students SET token_hash=? WHERE hostname=?",
                       (_token_hash(issued), hostname))
@@ -1497,6 +1506,8 @@ def clear_offline_students():
                          (cutoff,)).fetchall()
         hosts = [r["hostname"] for r in rows]
         for hostname in hosts:
+            c.execute("INSERT OR REPLACE INTO student_logouts(hostname,created_at) VALUES(?,?)",
+                      (hostname, now()))
             c.execute("DELETE FROM command_targets WHERE hostname=?", (hostname,))
             c.execute("""DELETE FROM students WHERE hostname=?
                          AND (last_seen IS NULL OR last_seen<=?)""",
@@ -1508,10 +1519,29 @@ def clear_offline_students():
 
 def clear_students():
     with _transaction() as c:
+        hosts = [r["hostname"] for r in c.execute("SELECT hostname FROM students")]
+        for hostname in hosts:
+            c.execute("INSERT OR REPLACE INTO student_logouts(hostname,created_at) VALUES(?,?)",
+                      (hostname, now()))
         c.execute("DELETE FROM command_targets")
         c.execute("DELETE FROM students")
         c.execute("""DELETE FROM commands WHERE status='pending' AND NOT EXISTS
                      (SELECT 1 FROM command_targets ct WHERE ct.command_id=commands.id)""")
+
+
+def was_logged_out(hostname):
+    c = conn()
+    row = c.execute("SELECT 1 FROM student_logouts WHERE hostname=?",
+                    ((hostname or "").strip(),)).fetchone()
+    c.close()
+    return bool(row)
+
+
+def clear_logout_marker(hostname):
+    c = conn()
+    c.execute("DELETE FROM student_logouts WHERE hostname=?", ((hostname or "").strip(),))
+    c.commit()
+    c.close()
 
 
 def get_student(hostname):
@@ -2183,6 +2213,8 @@ def delete_student(sid):
     with _transaction() as c:
         row = c.execute("SELECT hostname FROM students WHERE id=?", (sid,)).fetchone()
         if row:
+            c.execute("INSERT OR REPLACE INTO student_logouts(hostname,created_at) VALUES(?,?)",
+                      (row["hostname"], now()))
             c.execute("DELETE FROM command_targets WHERE hostname=?", (row["hostname"],))
         c.execute("DELETE FROM students WHERE id=?", (sid,))
         c.execute("""DELETE FROM commands WHERE status='pending' AND NOT EXISTS

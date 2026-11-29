@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 setlocal enabledelayedexpansion
-title ikee考务中心 —— 老师端安装程序构建
+title iKeExam —— 老师端安装程序构建
 cd /d "%~dp0"
 
 rem ============ 可配置项 ============
@@ -26,17 +26,25 @@ rem =================================
 
 echo.
 echo  ============================================
-echo    ikee考务中心 老师端安装程序构建
+echo    iKeExam 老师端安装程序构建
 echo  ============================================
 echo.
 
 echo  [1/7] 检查 Inno Setup 编译器 (ISCC.exe) ...
-where "%ISCC%" >nul 2>&1
-if errorlevel 1 (
-    echo    错误: 未找到 ISCC.exe，请先安装 Inno Setup 6
-    echo    下载: https://jrsoftware.org/isdl.php
-    pause
-    exit /b 1
+if exist "%ISCC%" (
+    echo    使用编译器: %ISCC%
+) else (
+    where ISCC.exe >nul 2>&1
+    if not errorlevel 1 set "ISCC=ISCC.exe"
+)
+if not exist "%ISCC%" (
+    where "%ISCC%" >nul 2>&1
+    if errorlevel 1 (
+        echo    错误: 未找到 ISCC.exe，请先安装 Inno Setup 6
+        echo    下载: https://jrsoftware.org/isdl.php
+        pause
+        exit /b 1
+    )
 )
 
 echo  [2/7] 检查构建机 Python (用于下载依赖) ...

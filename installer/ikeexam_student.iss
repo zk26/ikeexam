@@ -1,5 +1,5 @@
 ﻿; ============================================================
-;  ikee考务中心 —— 学生端安装程序（Inno Setup 6）
+;  iKeExam考试中心 —— 学生端安装程序（Inno Setup 6）
 ;
 ;  用 build_setup.bat 一键生成 ikeexam-setup.exe：
 ;    · 内置 Python 运行时（未装 Python 的机器也能跑）
@@ -9,8 +9,9 @@
 ;  仓库：https://github.com/zk26/ikeexam
 ; ============================================================
 
-#define MyAppName "ikee考务中心"
-#define MyAppVersion "2.2.1"
+#define MyAppName "iKeExam考试中心"
+#define MyUninstallName "UNiKeExam考试中心"
+#define MyAppVersion "2.2.3"
 #define MyAppPublisher "小可"
 #define MyAppURL "https://www.ikee002.top/"
 #define MyAppExeName "pythonw.exe"
@@ -20,6 +21,7 @@ AppId={{B7C4A2D9-3F5E-4C8A-9B1D-2E6F8A0C4D5E}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} {#MyAppVersion}
+UninstallDisplayName={#MyUninstallName}
 VersionInfoVersion={#MyAppVersion}
 VersionInfoProductVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
@@ -81,9 +83,9 @@ Name: "{app}"; Permissions: users-readexec
 Name: "{app}\src\ikeexam\client"; Permissions: users-readexec
 
 [Icons]
-Name: "{autoprograms}\iKeExam 学生端\学生端"; Filename: "{app}\runtime\{#MyAppExeName}"; Parameters: """{app}\src\ikeexam\client\exam_client.py"""; WorkingDir: "{app}\src\ikeexam\client"; IconFilename: "{app}\src\ikeexam\client\app.ico"
+Name: "{autoprograms}\{#MyAppName}\学生端"; Filename: "{app}\runtime\{#MyAppExeName}"; Parameters: """{app}\src\ikeexam\client\exam_client.py"""; WorkingDir: "{app}\src\ikeexam\client"; IconFilename: "{app}\src\ikeexam\client\app.ico"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\runtime\{#MyAppExeName}"; Parameters: """{app}\src\ikeexam\client\exam_client.py"""; WorkingDir: "{app}\src\ikeexam\client"; IconFilename: "{app}\src\ikeexam\client\app.ico"; Tasks: desktopicon
-Name: "{autoprograms}\iKeExam 学生端\卸载学生端"; Filename: "{app}\unins000.exe"; IconFilename: "{app}\src\ikeexam\client\app.ico"
+Name: "{autoprograms}\{#MyAppName}\{#MyUninstallName}"; Filename: "{app}\unins000.exe"; IconFilename: "{app}\src\ikeexam\client\app.ico"
 
 [Run]
 ; 安装完成后可选启动

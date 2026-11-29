@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==========================================
-#  ikee考务中心 服务器 —— 一键启动
+#  iKeExam 服务器 —— 一键启动
 # ==========================================
 # 用法：
 #   ./启动服务器.sh                    # 默认 9000 端口，自动探测 IP
@@ -19,7 +19,7 @@ SERVER_DIR="$PROJECT_DIR/src/ikeexam/server"
 
 LAN_IP=""
 PORT=9000
-NAME="ikee考务中心"
+NAME="iKeExam"
 NO_BEACON=""
 
 while [[ $# -gt 0 ]]; do
@@ -33,7 +33,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 echo "=========================================="
-echo "  ikee考务中心 服务器启动"
+echo "  iKeExam 服务器启动"
 echo "=========================================="
 echo
 

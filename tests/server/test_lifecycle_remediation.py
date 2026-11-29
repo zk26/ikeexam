@@ -41,11 +41,69 @@ def main():
     assert replay.status_code == 200 and replay.get_json().get("phase") == "idle", replay.get_json()
     no_token = api.post("/api/hello", json={"hostname": "WAITING-PC", "name": "待考学生",
                                             "seat": "01", "mac": "00-00-00-00-00-09"})
-    assert no_token.status_code == 403 and "机器凭证" in no_token.get_json().get("msg", ""), no_token.get_json()
+    assert no_token.status_code == 403 and no_token.get_json().get("session_expired"), no_token.get_json()
+    fresh = api.post("/api/hello", json={"hostname": "WAITING-PC", "name": "待考学生",
+                                        "seat": "01", "mac": "00-00-00-00-00-09",
+                                        "fresh_login": True})
+    assert fresh.status_code == 200 and fresh.get_json().get("token"), fresh.get_json()
+    assert fresh.get_json()["token"] != waiting_data["token"], fresh.get_json()
+    assert not db.verify_student("WAITING-PC", waiting_data["token"])
+    assert db.verify_student("WAITING-PC", fresh.get_json()["token"])
     missing_profile = api.post("/api/hello", json={"hostname": "EMPTY-PROFILE-PC"})
     assert missing_profile.status_code == 403 and "姓名和座位号" in missing_profile.get_json().get("msg", ""), missing_profile.get_json()
     assert not db.get_student("EMPTY-PROFILE-PC")
     db.delete_student(db.get_student("WAITING-PC")["id"])
+
+    sequential_one = make_exam("连续考试一", ["single"])
+    sequential_qid = db.add_question({"qtype": "single", "stem": "连续考试题",
+                                      "options": ["A", "B"], "answer": "A", "score": 2})
+    db.set_exam_questions(sequential_one, [sequential_qid])
+    db.set_roster(sequential_one, [("01", "考生甲"), ("02", "考生乙")])
+    first_login = api.post("/api/hello", json={"hostname": "SEQUENTIAL-PC",
+        "name": "考生甲", "seat": "01", "fresh_login": True}).get_json()
+    assert first_login.get("ok"), first_login
+    first_pid = first_login["participant_id"]
+    submitted = api.post("/api/theory/submit",
+        headers={"X-Exam-Token": first_login["token"]},
+        json={"host": "SEQUENTIAL-PC", "exam_id": sequential_one,
+              "answers": {str(sequential_qid): "A"}})
+    assert submitted.status_code == 200 and submitted.get_json().get("score") == 2, submitted.get_json()
+    db.set_exam_status(sequential_one, "stopped")
+
+    sequential_two = make_exam("连续考试二", ["single"])
+    db.set_exam_questions(sequential_two, [sequential_qid])
+    db.set_roster(sequential_two, [("01", "考生甲"), ("02", "考生乙"), ("03", "考生丙")])
+    second_login = api.post("/api/hello", json={"hostname": "SEQUENTIAL-PC",
+        "name": "考生乙", "seat": "02", "token": first_login["token"],
+        "fresh_login": True}).get_json()
+    assert second_login.get("ok") and second_login["exam"]["id"] == sequential_two, second_login
+    assert second_login["participant_id"] not in (first_pid, 0), second_login
+    assert second_login["exam"]["theory_answered"] == 0, second_login
+    assert second_login["token"] != first_login["token"], second_login
+    assert not db.verify_student("SEQUENTIAL-PC", first_login["token"])
+    assert db.theory_score(sequential_one, "SEQUENTIAL-PC", first_pid) == (2.0, 1)
+
+    same_student_next_exam = api.post("/api/hello", json={"hostname": "SEQUENTIAL-PC",
+        "name": "考生甲", "seat": "01", "token": second_login["token"],
+        "fresh_login": True}).get_json()
+    assert same_student_next_exam.get("ok"), same_student_next_exam
+    assert same_student_next_exam["participant_id"] not in (first_pid, second_login["participant_id"])
+    assert same_student_next_exam["exam"]["theory_answered"] == 0, same_student_next_exam
+
+    db.clear_students()
+    cleared_poll = api.get("/api/poll?host=SEQUENTIAL-PC&client_id=SEQUENTIAL-PC",
+                           headers={"X-Exam-Token": same_student_next_exam["token"]})
+    assert cleared_poll.status_code == 403 and cleared_poll.get_json().get("session_expired"), cleared_poll.get_json()
+    cleared_hello = api.post("/api/hello", json={"hostname": "SEQUENTIAL-PC",
+        "name": "考生甲", "seat": "01", "token": same_student_next_exam["token"]})
+    assert cleared_hello.status_code == 403 and cleared_hello.get_json().get("session_expired"), cleared_hello.get_json()
+    next_student = api.post("/api/hello", json={"hostname": "SEQUENTIAL-PC",
+        "name": "考生丙", "seat": "03", "fresh_login": True}).get_json()
+    assert next_student.get("ok") and next_student["student"]["name"] == "考生丙", next_student
+    assert not db.was_logged_out("SEQUENTIAL-PC")
+    assert db.theory_score(sequential_one, "SEQUENTIAL-PC", first_pid) == (2.0, 1)
+    db.set_exam_status(sequential_two, "stopped")
+    db.delete_student(db.get_student("SEQUENTIAL-PC")["id"])
 
     eid = make_exam("打字重练", ["typing"])
     pid = db.add_participant(eid, "TYPE-PC", "小明", "01", "127.0.0.1")

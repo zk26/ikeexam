@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""ikee考务中心 —— Windows Tkinter 老师端。
+"""iKeExam —— Windows Tkinter 老师端。
 
 界面只使用 tkinter/ttk；网络请求由后台线程执行，并通过队列回到主线程
 更新控件。默认连接本机服务，未运行时会自动拉起内置服务并等待端口就绪。
@@ -44,7 +44,7 @@ except ImportError:
                                DrawingConfigEditor)
     from review_charts import ReviewWindow, ChartsWindow
 
-APP_NAME = "ikee考务中心"
+APP_NAME = "iKeExam"
 SIGNATURE = "大茂小可 | https://www.ikee002.top/"
 ABOUT = {
     "name": APP_NAME,
@@ -738,16 +738,20 @@ class LoginWindow:
         ui_theme.maximize_window(self.root)
         self.root.configure(bg=BG)
         banner = ui_theme.MemphisBanner(
-            self.root, title=APP_NAME, subtitle="让考试多一点阳光", height=96,
-            tokens=getattr(self.app, "ui_tokens", _UI))
+            self.root, title=APP_NAME, subtitle="EXAM OPERATIONS · 让考试多一点阳光",
+            height=96, tokens=getattr(self.app, "ui_tokens", _UI))
         banner.pack(fill="x")
 
         self.card = tk.Frame(self.root, bg=CARD, padx=48, pady=34,
                              highlightbackground=LINE, highlightthickness=2)
         self.card.pack_propagate(False)
         self.card.place(relx=0.5, rely=0.56, anchor="center", width=560, height=680)
-        tk.Label(self.card, text="老师端登录", bg=CARD, font=(FONT, 20, "bold"),
-                 fg=INK).pack(pady=(0, 18))
+        tk.Label(self.card, text="TEACHER CONSOLE", bg=BLUE_L, fg=BLUE_D,
+                 font=(FONT, 10, "bold"), padx=14, pady=5).pack(pady=(0, 12))
+        tk.Label(self.card, text="老师端登录", bg=CARD, font=(FONT, 22, "bold"),
+                 fg=INK).pack(pady=(0, 6))
+        tk.Label(self.card, text="连接本机服务，管理考试与成绩", bg=CARD, fg=GRAY,
+                 font=(FONT, 10)).pack(pady=(0, 18))
 
         tk.Label(self.card, text="服务器地址", bg=CARD, fg=INK,
                  font=(FONT, 11)).pack(anchor="w")
@@ -860,7 +864,7 @@ class MainWindow:
         self.header = header
         header.pack(fill="x")
         banner = ui_theme.MemphisBanner(
-            header, title=APP_NAME, subtitle="老师端 · 考务控制台", height=72,
+            header, title=APP_NAME, subtitle="EXAM OPERATIONS · 考务控制台", height=72,
             title_size=23, subtitle_size=12,
             tokens=getattr(self.app, "ui_tokens", _UI))
         self.banner = banner

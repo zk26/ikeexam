@@ -1,8 +1,8 @@
 @echo off
-title ikee考务中心
+title iKeExam
 
 echo ==========================================
-echo   ikee考务中心 服务器启动
+echo   iKeExam 服务器启动
 echo ==========================================
 echo.
 

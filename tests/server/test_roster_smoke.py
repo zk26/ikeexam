@@ -16,11 +16,8 @@ import tempfile
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.dirname(os.path.dirname(_HERE))
 _SRC_DIR = os.path.join(_ROOT, "src")
-_SRC_DB = os.path.join(_ROOT, "exam.db")
 _TMPDIR = tempfile.mkdtemp(prefix="exam_roster_test_")
 _DBSANDBOX = os.path.join(_TMPDIR, "exam.db")
-if os.path.isfile(_SRC_DB):
-    shutil.copy2(_SRC_DB, _DBSANDBOX)     # 有正式库就复制一份当沙盒
 os.environ["EXAM_DB"] = _DBSANDBOX       # 必须在 import app/db 之前设好
 os.environ["EXAM_AUTH_FILE"] = os.path.join(_TMPDIR, "auth.json")
 os.environ["EXAM_ADMIN_PASSWORD"] = "Admin@123"   # 无默认密码后，测试需显式给密码
@@ -55,14 +52,15 @@ try:
     db.set_phase(eid, "theory")
     r = api.post("/api/hello", json={"hostname": "PC01", "ip": "127.0.0.1",
                                      "mac": "", "name": "小明",
-                                     "seat": "1"}).get_json()
+                                     "seat": "1", "fresh_login": True}).get_json()
     check("登录成功", bool(r.get("ok")), str(r)[:120])
     parts = db.participants_for(eid)
     check("登录即入参与名单", any(p["name"] == "小明" for p in parts), str(parts))
 
     print("== 2. 作答证据也记参与 ==")
     r2 = api.post("/api/hello", json={"hostname": "PC02", "ip": "127.0.0.1",
-                                      "mac": "", "name": "小红", "seat": "2"}).get_json()
+                                      "mac": "", "name": "小红", "seat": "2",
+                                      "fresh_login": True}).get_json()
     api.post("/api/theory/submit", headers={"X-Exam-Token": r2.get("token", "")},
              json={"host": "PC02", "exam_id": eid, "answers": {}})
     db.save_drawing(eid, "PC03", "画板.png", "", 10)     # 只交了画板
@@ -90,7 +88,8 @@ try:
 
     print("== 4. 同一台机器换人登录：两个人都在 ==")
     api.post("/api/hello", json={"hostname": "PC01", "ip": "127.0.0.1",
-                                 "mac": "", "name": "王小刚", "seat": "3"})
+                                 "mac": "", "name": "王小刚", "seat": "3",
+                                 "fresh_login": True})
     rows = db.full_report(eid)
     names = {r["name"] for r in rows}
     check("换人后两人都在名单",

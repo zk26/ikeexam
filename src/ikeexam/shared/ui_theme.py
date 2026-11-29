@@ -12,9 +12,9 @@ from tkinter import messagebox, ttk
 LIGHT = {
     "bg": "#FCF8F2", "surface": "#FFFFFF", "surface_alt": "#FFF3E8",
     "border": "#27324A", "text": "#27324A", "text_strong": "#1B2540",
-    "text_muted": "#5F6B7D", "text_on_accent": "#27324A",
-    "primary": "#20C46A", "primary_hover": "#159B52",
-    "primary_active": "#0F7F43", "primary_soft": "#E9FBF1",
+    "text_muted": "#5F6B7D", "text_on_accent": "#FFFFFF",
+    "primary": "#0F766E", "primary_hover": "#0B5D57",
+    "primary_active": "#083F3B", "primary_soft": "#E6F4F1",
     "success": "#15803D", "success_soft": "#E9FBF1",
     "warning": "#B7791F", "warning_soft": "#F1F9D8", "danger": "#C2414B",
     "danger_soft": "#FFB4AA", "danger_border": "#27324A",

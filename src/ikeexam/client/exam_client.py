@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-ikee考务中心 —— 学生端
+iKeExam考试中心 —— 学生端
 两阶段：理论题 → 实操题（自动拉起 WPS）
 
 设计要点：
@@ -303,19 +303,22 @@ class Api:
                 self._check_identity(generation, identity)
                 return json.loads(raw.decode("utf-8"))
         except urllib.error.HTTPError as e:
-            detail = ""
+            result = {"ok": False, "msg": f"服务器拒绝（HTTP {e.code}）"}
             try:
                 body = json.loads(read_limited(e, MAX_JSON_BYTES).decode("utf-8"))
-                detail = body.get("msg", "")
+                if isinstance(body, dict):
+                    result["msg"] = body.get("msg") or result["msg"]
+                    if body.get("session_expired") is True:
+                        result["session_expired"] = True
             except Exception:
                 pass
             finally:
                 e.close()
-            return {"ok": False, "msg": detail or f"服务器拒绝（HTTP {e.code}）"}
+            return result
         except Exception as e:
             return {"ok": False, "msg": f"{type(e).__name__}: {e}"}
 
-    def hello(self, status=None):
+    def hello(self, status=None, fresh_login=False):
         """握手：上报姓名座位号 + 拉取当前状态"""
         r = self._post("/api/hello", {
             "hostname": self.cfg.hostname,
@@ -325,6 +328,7 @@ class Api:
             "status": status,
             "name": getattr(self.cfg, "name", ""),
             "seat": getattr(self.cfg, "seat", ""),
+            "fresh_login": bool(fresh_login),
         })
         if r.get("ok"):
             student = r.get("student") or {}
@@ -350,13 +354,6 @@ class Api:
                 self.cfg.save()
             except Exception:
                 pass
-        elif not r.get("ok") and self.cfg.token and "机器凭证" in (r.get("msg") or ""):
-            self.cfg.token = ""
-            try:
-                self.cfg.save()
-            except Exception:
-                pass
-            return self.hello(status)
         return r
 
     def poll(self, progress=None):
@@ -780,7 +777,7 @@ class LockedRoot:
     #   <Alt-Key> 会把所有 Alt 组合键（含正常输入）一并吞掉，误伤输入。
     BLOCK_KEYS = ("<Alt-F4>", "<Escape>", "<Control-Escape>")
 
-    def __init__(self, tk, title="ikee考务中心", window_mode="normal"):
+    def __init__(self, tk, title="iKeExam考试中心", window_mode="normal"):
         """
         :param window_mode: normal = 普通窗口（默认，可缩放/最小化/关闭）
                             fullscreen = 严格模式：理论题全屏 + 禁止退出
@@ -1061,6 +1058,8 @@ class ExamClient:
         # 老师结束考试时的「强制交卷」回调（GUI 设置，走它交卷最稳：
         # GUI 知道当前有哪些题、哪些已经交过）
         self.on_force_submit = None
+        self.on_session_expired = None
+        self._fresh_login = False
         self._force_submit_ok = True
         self._seen_commands = set()
 
@@ -1069,11 +1068,20 @@ class ExamClient:
         self.api.identity = self.identity
         self.api.principal = self.principal
 
+    def _hello(self):
+        if getattr(self, "_fresh_login", False):
+            return self.api.hello(fresh_login=True)
+        return self.api.hello()
+
     def _accept_hello(self, hello):
         if not isinstance(hello, dict) or not hello.get("ok", True):
             message = hello.get("msg") if isinstance(hello, dict) else None
             self.state["hello_error"] = message or "服务器拒绝了登录"
+            if isinstance(hello, dict) and hello.get("session_expired"):
+                self.state["session_expired"] = True
             return False
+        self.state.pop("session_expired", None)
+        self._fresh_login = False
         self._refresh_identity()
         self._bind_api()
         self.state.pop("hello_error", None)
@@ -1313,7 +1321,7 @@ class ExamClient:
         allowed = bool(self.state.get("confirmed")
                        and exam.get("id") == payload.get("exam_id"))
         if not allowed:
-            h = self.api.hello()
+            h = self._hello()
             if self._accept_hello(h) and (h.get("exam") or {}).get("passwordless"):
                 self.state["tasks"] = h.get("tasks") or []
                 self.state["typing"] = h.get("typing")
@@ -1348,6 +1356,15 @@ class ExamClient:
             try:
                 r = self.api.poll(self.progress_snapshot())
                 if not r.get("ok"):
+                    if r.get("session_expired"):
+                        self.state["session_expired"] = True
+                        self._stop.set()
+                        if self.on_session_expired:
+                            try:
+                                self.on_session_expired(r.get("msg") or "登录状态已清除")
+                            except Exception:
+                                pass
+                        return
                     raise RuntimeError(r.get("msg") or "服务端返回失败")
 
                 # ---- 成功 ----
@@ -1441,7 +1458,7 @@ class ExamClient:
         try:
             # 1. 原地址还在吗（服务器只是卡了一下）
             try:
-                h = self.api.hello()
+                h = self._hello()
                 if h.get("ok", True):
                     self._set_online(True, "连接已恢复")
                     return True
@@ -1456,7 +1473,7 @@ class ExamClient:
                 self._refresh_identity()
                 self.api = Api(self.cfg)
                 self._bind_api()
-                h = self.api.hello()
+                h = self._hello()
                 if not h.get("ok"):
                     return False
                 self.state["server_name"] = h.get("server_name", "")
@@ -1720,10 +1737,13 @@ class ExamClient:
                 self._prepare_identity_change()
                 self.cfg.name = ""
                 self.cfg.seat = ""
+                self.cfg.token = ""
+                self.cfg.token_origin = ""
                 self.cfg.logged_in = False
                 self.cfg.passwordless = False
+                self._fresh_login = False
                 self.cfg.save()
-                self._refresh_identity()
+                self._refresh_identity(rebind=False)
             except Exception:
                 pass
 
@@ -2220,7 +2240,7 @@ class ExamClient:
         if not ex:
             # 缓存里没有（比如刚启动），主动问一次服务端
             try:
-                h = self.api.hello()
+                h = self._hello()
                 ex = h.get("exam")
                 if ex:
                     self.state["exam"] = ex
@@ -2281,7 +2301,7 @@ class ExamClient:
 
         # 2. 握手
         try:
-            h = self.api.hello()
+            h = self._hello()
             if not self._accept_hello(h):
                 self._log("error", self.state["hello_error"])
                 return False
@@ -2310,6 +2330,7 @@ class ExamClient:
         self.conn["last_ok"] = time.time()
         if on_status:
             self.on_status = on_status
+        self._stop.clear()
         ht = threading.Thread(target=self.heartbeat_loop, daemon=True)
         self._heartbeat_thread = ht
         ht.start()
@@ -2484,7 +2505,7 @@ def acquire_single_instance(tag="Global\\ExamSystemClientSingleInstance"):
 
 if __name__ == "__main__":
     import argparse
-    p = argparse.ArgumentParser(description="ikee考务中心学生端")
+    p = argparse.ArgumentParser(description="iKeExam考试中心学生端")
     p.add_argument("--server", help="服务器地址，如 http://192.168.10.1:9000")
     p.add_argument("--selftest", action="store_true", help="自检，不启动界面")
     p.add_argument("--gui", action="store_true", help="启动图形界面（默认）")

@@ -171,10 +171,11 @@ class App:
         self.client.on_status = self.on_status    # 文字进度
         self.client.on_conn = self.on_conn        # 连接状态变化
         self.client.on_state = self.on_state      # 心跳状态（界面低成本刷新）
+        self.client.on_session_expired = self.on_session_expired
         # 老师点「结束考试」→ 强制交卷（在 GUI 里做，最清楚交了哪些）
         self.client.on_force_submit = self.force_submit_all
 
-        self.locked_root = LockedRoot(tk, "ikee考务中心",
+        self.locked_root = LockedRoot(tk, "iKeExam考试中心",
                                       window_mode=cfg.window_mode)
         self.root = self.locked_root.root
         FONT = ui_theme.pick_family(self.root)
@@ -672,7 +673,8 @@ class App:
         wrap = tk.Frame(f if f else self.root, bg=BG)
         wrap.pack(fill="both", expand=True)
         banner = ui_theme.MemphisBanner(
-            wrap, title="阳光考试季", subtitle="认真作答，你也可以很棒", height=78,
+            wrap, title="iKeExam 考试中心",
+            subtitle="STUDENT DESKTOP · 专注作答，轻松应考", height=84,
             tokens=self.ui_tokens)
         banner.pack(fill="x")
 
@@ -695,16 +697,22 @@ class App:
                             font=(FONT, 18, "bold"),
                             width=3, height=1, relief="flat")
             logo.pack()
-        tk.Label(card, text="ikee考务中心", bg=CARD,
-                 font=(FONT, 28, "bold"), fg=INK).pack(pady=(16, 6))
-        tk.Label(card, text="请先填写你的信息，再进入考试", bg=CARD,
-                 fg=GRAY_D, font=(FONT, 12)).pack(pady=(0, 30))
+        badge = tk.Frame(card, bg=BLUE_L, highlightbackground=BLUE,
+                         highlightthickness=1)
+        badge.pack(pady=(0, 14))
+        tk.Label(badge, text="考生登录  /  STUDENT CHECK-IN", bg=BLUE_L,
+                 fg=BLUE_D, font=(FONT, 10, "bold"),
+                 padx=14, pady=5).pack()
+        tk.Label(card, text="iKeExam考试中心", bg=CARD,
+                 font=(FONT, 28, "bold"), fg=INK).pack(pady=(2, 6))
+        tk.Label(card, text="填写姓名和座位号，进入本场考试", bg=CARD,
+                 fg=GRAY_D, font=(FONT, 12)).pack(pady=(0, 22))
 
         # 姓名
         row1 = tk.Frame(card, bg=CARD)
         row1.pack(fill="x", pady=(0, 12))
-        tk.Label(row1, text="姓  名", bg=CARD, width=7, anchor="w",
-                 font=(FONT, 12), fg=INK).pack(side="left")
+        tk.Label(row1, text="01  姓名", bg=CARD, width=8, anchor="w",
+                 font=(FONT, 12, "bold"), fg=BLUE_D).pack(side="left")
         self.e_name = tk.Entry(row1, font=(FONT, 14), width=28,
                                relief="solid", bd=1, highlightcolor=BLUE,
                                highlightthickness=2)
@@ -714,8 +722,8 @@ class App:
         # 座位号
         row2 = tk.Frame(card, bg=CARD)
         row2.pack(fill="x", pady=(0, 8))
-        tk.Label(row2, text="座位号", bg=CARD, width=7, anchor="w",
-                 font=(FONT, 12), fg=INK).pack(side="left")
+        tk.Label(row2, text="02  座位号", bg=CARD, width=8, anchor="w",
+                 font=(FONT, 12, "bold"), fg=BLUE_D).pack(side="left")
         self.e_seat = tk.Entry(row2, font=(FONT, 14), width=28,
                                relief="solid", bd=1, highlightcolor=BLUE,
                                highlightthickness=2)
@@ -729,10 +737,16 @@ class App:
         tk.Label(card, text="姓名要和老师端的本场名单一致（没配名单就不限制）",
                  bg=CARD, fg=GRAY, font=(FONT, 9)).pack(pady=(2, 0))
 
-        tk.Button(card, text="进  入", command=self.do_login,
-                  bg=BLUE, fg=INK, font=(FONT, 14, "bold"),
+        session_note = tk.Frame(card, bg=GREEN_L)
+        session_note.pack(fill="x", pady=(10, 0))
+        tk.Label(session_note, text="无需机器凭证 · 每位考生独立登录 · 交卷后自动清除",
+                 bg=GREEN_L, fg=GREEN_D, font=(FONT, 9, "bold"),
+                 padx=10, pady=7).pack()
+
+        tk.Button(card, text="进入考试", command=self.do_login,
+                  bg=BLUE, fg="white", font=(FONT, 14, "bold"),
                   width=24, pady=12, relief="flat", cursor="hand2",
-                  activebackground=BLUE_D).pack(pady=(18, 8))
+                  activebackground=BLUE_D).pack(pady=(16, 10))
 
         tk.Label(card, text=f"本机: {self.cfg.hostname}（标识 {self.cfg.client_id}）",
                  bg=CARD, fg=GRAY, font=(FONT, 9)).pack()
@@ -754,7 +768,7 @@ class App:
         from PIL import Image, ImageTk
 
         win = tk.Toplevel(self.root)
-        win.title("关于 ikee考务中心")
+        win.title("关于 iKeExam考试中心")
         win.configure(bg=CARD)
         win.resizable(False, False)
         win.transient(self.root)
@@ -768,7 +782,7 @@ class App:
         info = tk.Frame(body, bg=CARD)
         info.pack(side="left", fill="both", expand=True, padx=(0, 22))
 
-        tk.Label(info, text="ikee考务中心", bg=CARD, fg=INK,
+        tk.Label(info, text="iKeExam考试中心", bg=CARD, fg=INK,
                  font=(FONT, 18, "bold")).pack(anchor="w")
         tk.Label(info, text="小可属于大茂小可", bg=CARD, fg=BLUE,
                  font=(FONT, 11, "bold")).pack(
@@ -840,8 +854,11 @@ class App:
         self.client._prepare_identity_change()
         self.cfg.name = name
         self.cfg.seat = seat
+        self.cfg.token = ""
+        self.cfg.token_origin = ""
         self.cfg.logged_in = True
         self.cfg.passwordless = False
+        self.client._fresh_login = True
         try:
             self.cfg.save()
         except Exception as exc:
@@ -908,6 +925,8 @@ class App:
                 if ok:
                     self._connected_once = True
                     self.uiq.put(self._on_connected)
+                elif self.client.state.get("session_expired"):
+                    self.uiq.put(self._show_session_expired)
                 else:
                     self.uiq.put(self._on_connect_failed)
             finally:
@@ -933,6 +952,8 @@ class App:
             if ok:
                 self._connected_once = True
                 self.uiq.put(self._on_connected)
+            elif self.client.state.get("session_expired"):
+                self.uiq.put(self._show_session_expired)
             else:
                 self.uiq.put(self._on_connect_failed)
         threading.Thread(target=run, daemon=True).start()
@@ -1129,7 +1150,8 @@ class App:
             def work():
                 try:
                     api = type(self.client.api)(self.cfg)
-                    return {"ok": True, "hello": api.hello(), "api": api}
+                    return {"ok": True, "hello": api.hello(
+                        fresh_login=self.client._fresh_login), "api": api}
                 except Exception as exc:
                     return {"ok": False, "msg": str(exc)}
 
@@ -1211,7 +1233,7 @@ class App:
             top = tk.Frame(p, bg=_UI["lavender"], height=60)
             top.pack(fill="x", side="top")
             top.pack_propagate(False)
-            tk.Label(top, text="ikee考务中心", bg=_UI["lavender"], fg=INK,
+            tk.Label(top, text="iKeExam考试中心", bg=_UI["lavender"], fg=INK,
                      font=(FONT, 18, "bold")).pack(expand=True)
 
             # 主体区域
@@ -2962,6 +2984,7 @@ class App:
     def _show_submit_success(self, ok_lines, fail_lines):
         """交卷成功页：显示提交清单 + 结束语，引导先关闭考试程序再用电脑"""
         note = ((self.client.state.get("exam") or {}).get("finish_note") or "").strip()
+        self._clear_login_state(flush=False)
 
         def b(p):
             body = tk.Frame(p, bg=BG)
@@ -2980,14 +3003,18 @@ class App:
                          justify="center", wraplength=460,
                          font=(FONT, 12)).pack(pady=(14, 0))
             tk.Label(card, text="━━━━━━━━━━━━━━━━━━\n"
-                                "请先点下面的按钮关闭考试程序，\n"
-                                "然后再打开其他程序。",
+                                "本机登录已清除。\n"
+                                "请下一位考生重新填写姓名和座位号。",
                      bg=CARD, fg=ORANGE, justify="center",
                      font=(FONT, 13, "bold")).pack(pady=(16, 0))
+            tk.Button(card, text="下一位考生登录", command=lambda: self.back_to_login(force=True),
+                      bg=BLUE, fg=INK, font=(FONT, 13, "bold"),
+                      padx=26, pady=8, relief="flat", cursor="hand2",
+                      activebackground=BLUE_D).pack(pady=(16, 0))
             tk.Button(card, text="关闭考试程序", command=self._quit_app,
                       bg=RED, fg="white", font=(FONT, 13, "bold"),
                       padx=26, pady=8, relief="flat", cursor="hand2",
-                      activebackground="#b91c1c").pack(pady=(16, 0))
+                      activebackground="#b91c1c").pack(pady=(8, 0))
         self.swap(b)
 
     def _quit_app(self):
@@ -3614,6 +3641,23 @@ class App:
             self._exit_bar(card, "退出程序").pack(pady=(28, 0))
         self.swap(b)
 
+    def on_session_expired(self, message=""):
+        generation = self.client.generation
+        token = self.cfg.token
+        self.uiq.put(lambda: self._show_session_expired(message, generation, token))
+
+    def _show_session_expired(self, message="", generation=None, token=None):
+        if generation is not None and (generation != self.client.generation
+                                       or token != self.cfg.token):
+            return
+        if self._current_page() == "login":
+            return
+        if not self._clear_login_state(flush=False):
+            messagebox.showerror("无法清除登录", "本地登录状态清理失败，请关闭考试程序后重试。")
+            return
+        self.swap(self.build_login)
+        messagebox.showinfo("登录已清除", "老师已清除这台电脑的学生登录信息。\n请下一位考生重新填写姓名和座位号。")
+
     def back_to_login(self, force=False):
         """
         回到登录界面（换考生）。
@@ -3633,17 +3677,20 @@ class App:
             except Exception:
                 pass
             return
+        if not self._clear_login_state(flush=True):
+            messagebox.showerror("无法切换考生", "旧考生的答案尚未同步，请恢复网络后重试。")
+            return
+        self.swap(self.build_login)
+
+    def _clear_login_state(self, flush=True):
         try:
-            if self.client.flush_answers() is False:
-                messagebox.showerror("无法切换考生", "旧考生的答案尚未同步，请恢复网络后重试。")
-                return
+            if flush and self.client.flush_answers() is False:
+                return False
             self.client.stop_answer_sync()
             self.client.stop()
-        except Exception as exc:
-            messagebox.showerror("无法切换考生", f"旧考生的答案同步失败：{exc}")
-            return
+        except Exception:
+            return False
         self.client._stop.clear()
-        # 清掉本地考试痕迹（服务器上的答卷不受影响）
         st = self.client.state
         st["submitted"] = False
         st["submitted_key"] = None
@@ -3659,6 +3706,7 @@ class App:
         st["ui_progress"] = {}
         st["exam_started_at"] = None
         st.pop("hello_error", None)
+        st.pop("session_expired", None)
         st["ended_exam_id"] = None
         st["theory_answered"] = 0
         st["theory_total"] = 0
@@ -3671,20 +3719,25 @@ class App:
         self.cur_task_idx = 0
         self.marked = set()
         self.card_btns = []
-        # 姓名/座位号也清掉：新同学必须自己填，
-        # 免得直接点「进入」把上一个同学的姓名带进下一场考试
+        self.client._drawing_states = {}
+        self.client._typing_state = None
+        self.client._fresh_login = False
+        self._submit_identity = None
+        self._submit_final_key = None
+        self._submit_evq = None
         st["confirmed"] = False
         try:
             self.cfg.name = ""
             self.cfg.seat = ""
+            self.cfg.token = ""
+            self.cfg.token_origin = ""
             self.cfg.logged_in = False
             self.cfg.passwordless = False
             self.cfg.save()
             self.client._refresh_identity(rebind=False)
-        except Exception as exc:
-            messagebox.showerror("无法切换考生", f"登录状态清理失败：{exc}")
-            return
-        self.swap(self.build_login)
+        except Exception:
+            return False
+        return True
 
     def run(self):
         self.root.mainloop()

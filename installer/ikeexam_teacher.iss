@@ -1,5 +1,5 @@
 ; ============================================================
-;  ikee考务中心 —— 老师端（Windows 桌面版）安装程序
+;  iKeExam —— 老师端（Windows 桌面版）安装程序
 ;
 ;  用 build_teacher.bat 一键生成 ikeexam-teacher-setup.exe：
 ;    · 内置 Python 运行时 + 全部依赖
@@ -10,8 +10,9 @@
 ;  作者：小可 · https://www.ikee002.top/
 ; ============================================================
 
-#define MyAppName "ikee考务中心（老师端）"
-#define MyAppVersion "2.2.1"
+#define MyAppName "iKeExam"
+#define MyUninstallName "UNiKeExam"
+#define MyAppVersion "2.2.3"
 #define MyAppPublisher "小可"
 #define MyAppURL "https://www.ikee002.top/"
 #define MyAppExeName "pythonw.exe"
@@ -21,6 +22,7 @@ AppId={{A3D8E6C2-5B41-4F9D-B8E7-1C2D4F6A8B0E}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} {#MyAppVersion}
+UninstallDisplayName={#MyUninstallName}
 VersionInfoVersion={#MyAppVersion}
 VersionInfoProductVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
@@ -103,7 +105,7 @@ Name: "{app}\qimg"; Permissions: users-modify
 Name: "{autoprograms}\iKeExam\老师端"; Filename: "{app}\runtime\{#MyAppExeName}"; Parameters: """{app}\src\ikeexam\teacher\teacher_app.py"""; WorkingDir: "{app}\src\ikeexam\teacher"; IconFilename: "{app}\src\ikeexam\teacher\app.ico"
 Name: "{autoprograms}\iKeExam\网页控制台"; Filename: "{sys}\cmd.exe"; Parameters: "/D /C start """" http://127.0.0.1:9000/login"; WorkingDir: "{app}"; IconFilename: "{app}\src\ikeexam\teacher\app.ico"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\runtime\{#MyAppExeName}"; Parameters: """{app}\src\ikeexam\teacher\teacher_app.py"""; WorkingDir: "{app}\src\ikeexam\teacher"; IconFilename: "{app}\src\ikeexam\teacher\app.ico"; Tasks: desktopicon
-Name: "{autoprograms}\iKeExam\卸载老师端"; Filename: "{app}\unins000.exe"; IconFilename: "{app}\src\ikeexam\teacher\app.ico"
+Name: "{autoprograms}\{#MyAppName}\{#MyUninstallName}"; Filename: "{app}\unins000.exe"; IconFilename: "{app}\src\ikeexam\teacher\app.ico"
 
 [Run]
 Filename: "{app}\runtime\{#MyAppExeName}"; Parameters: """{app}\src\ikeexam\teacher\teacher_app.py"""; WorkingDir: "{app}\src\ikeexam\teacher"; Description: "立即启动 {#MyAppName}"; Flags: nowait postinstall skipifsilent

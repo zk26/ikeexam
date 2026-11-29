@@ -138,7 +138,8 @@ for _index, (_kind, _ext) in enumerate((("word", ".docx"), ("excel", ".xlsx"),
     db.set_exam_status(_legacy_eid, "running")
     db.set_phase(_legacy_eid, "theory")
     _hello = api.post("/api/hello", json={
-        "hostname": f"AUTO-NAME-{_index}", "name": "小明", "seat": f"0{_index}"
+        "hostname": f"AUTO-NAME-{_index}", "name": "小明", "seat": f"0{_index}",
+        "fresh_login": True
     }).get_json() or {}
     check(f"{_kind} 无任务时 API 返回系统文件名",
           _hello.get("exam", {}).get("save_as") == f"座位号_姓名{_ext}"
@@ -204,7 +205,7 @@ check("老师修改学生姓名和座位", r.status_code == 200
       and db.get_student("PC-ADMIN").get("seat") == "09", r.get_json())
 check("修改资料不刷新离线时间", db.get_student("PC-ADMIN").get("last_seen") == before_seen)
 r = api.post("/api/hello", json={"host": "PC-ADMIN", "name": "小明", "seat": "01",
-                                 "ip": "127.0.0.1", "mac": ""})
+                                 "ip": "127.0.0.1", "mac": "", "fresh_login": True})
 hello_data = r.get_json() or {}
 check("修改命令待确认时旧学生端不能覆盖资料", r.status_code == 200
       and hello_data.get("student", {}).get("name") == "修正姓名"

@@ -159,7 +159,8 @@ db.upsert_student("NAMEPC", "127.0.0.1", "", name="小明", seat="1")
 db.bind_exam(eid)
 api = app_mod.app.test_client()
 h = api.post("/api/hello", json={"hostname": "NAMEPC", "ip": "127.0.0.1",
-                                 "mac": "", "name": "小明", "seat": "1"}).get_json()
+                                 "mac": "", "name": "小明", "seat": "1",
+                                 "fresh_login": True}).get_json()
 _token_name = h.get("token", "")
 _auth_name = {"X-Exam-Token": _token_name}
 tasks = {t["task"]: t for t in (h.get("typing") or {}).get("tasks", [])}
@@ -216,7 +217,8 @@ db.upsert_student("DRAGPC", "127.0.0.1", "", name="小红", seat="2")
 db.bind_exam(eid2)
 
 _h_drag = api2.post("/api/hello", json={"hostname": "DRAGPC", "ip": "127.0.0.1",
-                                        "mac": "", "name": "小红", "seat": "2"}).get_json()
+                                        "mac": "", "name": "小红", "seat": "2",
+                                        "fresh_login": True}).get_json()
 _auth_drag = {"X-Exam-Token": _h_drag.get("token", "")}
 paper = api2.get("/api/paper?host=DRAGPC", headers=_auth_drag).get_json()
 drag_items = [q for q in paper["questions"] if q["qtype"] == "drag"]
@@ -312,7 +314,8 @@ db.update_exam(act["id"], {"finish_note": "考试结束，请安静等待老师�
 check("结束语存库",
       db.get_exam(act["id"])["finish_note"] == "考试结束，请安静等待老师收卷！")
 h3 = api2.post("/api/hello", json={"hostname": "NAMEPC2", "ip": "127.0.0.1",
-                                   "mac": "", "name": "小明", "seat": "1"}).get_json()
+                                   "mac": "", "name": "小明", "seat": "1",
+                                   "fresh_login": True}).get_json()
 _auth_name2 = {"X-Exam-Token": h3.get("token", "")}
 check("hello 下发结束语", h3.get("exam", {}).get("finish_note", "").startswith("考试结束"),
       str(h3.get("exam", {}).get("finish_note")))
@@ -710,12 +713,14 @@ api2.post(f"/exam/{eid5}/roster", headers={"X-CSRF-Token": _tok},
           json={"text": "先来的,01\n后来的,02", "mode": "replace"})
 _r19g = api.post("/api/hello", json={
     "hostname": "SWAP-PC", "client_id": "PC-SWAP00000001",
-    "mac": "SW:AP:00:00:00:01", "name": "先来的", "seat": "01"}).get_json()
+    "mac": "SW:AP:00:00:00:01", "name": "先来的", "seat": "01",
+    "fresh_login": True}).get_json()
 check("第一个学生登录", _r19g.get("ok") and
       (_r19g.get("student") or {}).get("name") == "先来的", str(_r19g)[:120])
 _r19h = api.post("/api/hello", headers={"X-Exam-Token": _r19g.get("token", "")},
                  json={"hostname": "SWAP-PC", "client_id": "PC-SWAP00000001",
-                       "mac": "SW:AP:00:00:00:01", "name": "后来的", "seat": "02"}).get_json()
+                       "mac": "SW:AP:00:00:00:01", "name": "后来的", "seat": "02",
+                       "fresh_login": True}).get_json()
 check("换学生登录 → 用新身份（不做机器绑定）",
       (_r19h.get("student") or {}).get("name") == "后来的",
       str(_r19h)[:120])

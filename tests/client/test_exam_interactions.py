@@ -1,9 +1,13 @@
 # -*- coding: utf-8 -*-
 """学生端自动下一题与横向拖拽回归。"""
 import inspect
+import io
 import os
+import queue
 import sys
+import threading
 import tkinter as tk
+import urllib.error
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -335,9 +339,9 @@ def test_back_to_login_clears_previous_student_state():
     assert pages[0].__self__ is app
     assert cfg.name == "" and cfg.seat == ""
     assert not cfg.logged_in and not cfg.passwordless
-    assert cfg.token == "machine-token"
+    assert cfg.token == "" and cfg.token_origin == ""
     assert saved == [{"name": "", "seat": "", "logged_in": False,
-                      "passwordless": False, "token": "machine-token"}]
+                      "passwordless": False, "token": ""}]
     assert state["exam"] is None and state["phase"] == "idle"
     assert state["confirmed"] is False and state["tasks"] == []
     assert state["remaining"] is None and state["section"] is None
@@ -348,6 +352,118 @@ def test_back_to_login_clears_previous_student_state():
     assert app._theory_exam_id is None and app.cur_tab is None
     assert app.cur_task_idx == 0 and app.marked == set()
     assert app.card_btns == [] and app._img_cache == {}
+
+
+def test_explicit_login_requests_fresh_session():
+    saved = []
+    calls = []
+    cfg = SimpleNamespace(name="旧考生", seat="01", token="old-token",
+                          token_origin="http://old", logged_in=True,
+                          passwordless=True, save=lambda: saved.append(True))
+    client = SimpleNamespace(state={}, _fresh_login=False,
+        _prepare_identity_change=lambda: calls.append("prepare"),
+        _refresh_identity=lambda rebind=True: calls.append(("refresh", rebind)))
+    app = object.__new__(App)
+    app.cfg = cfg
+    app.client = client
+    app.e_name = SimpleNamespace(get=lambda: "新考生")
+    app.e_seat = SimpleNamespace(get=lambda: "02")
+    app.login_tip = SimpleNamespace(config=lambda **kwargs: None)
+    app.e_name.focus = lambda: None
+    app.swap = lambda builder: calls.append("swap")
+    app._go_connect = lambda: calls.append("connect")
+
+    app.do_login()
+
+    assert cfg.name == "新考生" and cfg.seat == "02"
+    assert cfg.token == "" and cfg.token_origin == ""
+    assert cfg.logged_in and not cfg.passwordless
+    assert client._fresh_login is True
+    assert calls == ["prepare", ("refresh", False), "swap", "connect"]
+    assert saved == [True]
+
+
+def test_submit_success_clears_login_before_next_student():
+    calls = []
+    app = object.__new__(App)
+    app.client = SimpleNamespace(state={"exam": {"finish_note": "请带好随身物品"}})
+    app._clear_login_state = lambda flush=True: calls.append(("clear", flush)) or True
+    app.swap = lambda builder: calls.append(("page", builder))
+
+    app._show_submit_success(["理论题"], [])
+
+    assert calls[0] == ("clear", False)
+    assert calls[1][0] == "page"
+    assert "下一位考生登录" in inspect.getsource(App._show_submit_success)
+
+
+def test_expired_session_stops_heartbeat_and_notifies_ui():
+    stopped = threading.Event()
+    notices = []
+    client = object.__new__(ExamClient)
+    client._stop = stopped
+    client.state = {}
+    client.api = SimpleNamespace(poll=lambda progress: {
+        "ok": False, "session_expired": True, "msg": "登录状态已清除"})
+    client.progress_snapshot = lambda: {}
+    client.on_session_expired = lambda message: notices.append(message)
+
+    client.heartbeat_loop(interval=0)
+
+    assert stopped.is_set()
+    assert client.state["session_expired"] is True
+    assert notices == ["登录状态已清除"]
+
+
+def test_http_error_preserves_session_expired():
+    api = object.__new__(Api)
+    api.cfg = SimpleNamespace(server="http://127.0.0.1:9000", hostname="QA-PC",
+                              client_id="QA-PC", token="", token_origin="")
+    api.generation = 0
+    api.identity = ""
+    api._request_lock = threading.RLock()
+    error = urllib.error.HTTPError(
+        "http://127.0.0.1:9000/api/poll", 403, "Forbidden", {},
+        io.BytesIO(b'{"ok":false,"session_expired":true,"msg":"login cleared"}'))
+    with patch("exam_client.urllib.request.urlopen", side_effect=error):
+        result = api._get("/api/poll")
+    assert result == {"ok": False, "session_expired": True, "msg": "login cleared"}
+
+
+def test_start_clears_stop_after_previous_login_cleanup():
+    stopped = threading.Event()
+    stopped.set()
+    client = object.__new__(ExamClient)
+    client.cfg = SimpleNamespace(server="http://127.0.0.1:9000",
+                                 auto_discover=False, logged_in=True)
+    client._stop = stopped
+    client.state = {}
+    client._hello = lambda: {"ok": True, "phase": "theory", "exam": None}
+    client._accept_hello = lambda hello: True
+    client._log = lambda *args: None
+    client.sync_lock = lambda: None
+    client.guard = SimpleNamespace(start=lambda: None)
+    client.conn = {}
+    client.on_status = None
+    client._handle_commands = lambda commands: None
+    client.heartbeat_loop = lambda: None
+
+    assert client.start() is True
+    assert not stopped.is_set()
+
+
+def test_stale_session_expiry_does_not_clear_next_login():
+    app = object.__new__(App)
+    app.client = SimpleNamespace(generation=2)
+    app.cfg = SimpleNamespace(token="new-token")
+    app.uiq = queue.Queue()
+    calls = []
+    app._current_page = lambda: calls.append("page") or "exam"
+    app._clear_login_state = lambda flush=True: calls.append("clear") or True
+
+    app._show_session_expired("旧会话已清除", generation=1, token="old-token")
+
+    assert calls == []
 
 
 def test_content_navigation_does_not_duplicate_submit():
@@ -470,6 +586,12 @@ if __name__ == "__main__":
     test_idle_registration_enters_waiting_page()
     test_passwordless_auto_entry()
     test_teacher_profile_update_command()
+    test_explicit_login_requests_fresh_session()
+    test_submit_success_clears_login_before_next_student()
+    test_expired_session_stops_heartbeat_and_notifies_ui()
+    test_http_error_preserves_session_expired()
+    test_start_clears_stop_after_previous_login_cleanup()
+    test_stale_session_expiry_does_not_clear_next_login()
     test_submit_confirmation_respects_require_complete()
     test_whack_mole_adapts_to_window()
     test_drawing_toolbar_wraps_without_clipping()

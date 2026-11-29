@@ -60,7 +60,8 @@ check("题型含 typing", "typing" in json.loads(ex["question_types"]))
 print("== 3. 学生端 API ==")
 api = app_mod.app.test_client()
 r = api.post("/api/hello", json={"hostname": "TESTPC01", "ip": "127.0.0.1",
-                                 "mac": "", "name": "小明", "seat": "1"})
+                                 "mac": "", "name": "小明", "seat": "1",
+                                 "fresh_login": True})
 d = r.get_json()
 _auth = {"X-Exam-Token": d.get("token", "")}
 check("hello ok", d.get("ok"))

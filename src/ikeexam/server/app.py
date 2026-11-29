@@ -1,5 +1,5 @@
 """
-ikee考务中心 —— 服务端
+iKeExam —— 服务端
 两阶段流程：理论题 → 实操题（自动拉起 WPS）
 """
 import atexit
@@ -35,6 +35,7 @@ SRC_DIR = os.path.dirname(PACKAGE_DIR)
 ROOT = BASE
 sys.path.insert(0, BASE)
 sys.path.insert(0, SRC_DIR)
+from ikeexam import __version__
 from ikeexam.shared.config_schema import RULE_TYPES
 from ikeexam.shared.security import material_name
 
@@ -699,7 +700,7 @@ def enqueue_grade(sub_id, path, checks, host, exam_id, purpose="submit"):
 @app.route("/admin_api/ping")
 def admin_api_ping():
     """探活 + 是否需首次设密（桌面老师端启动时先调这个）"""
-    return jsonify({"ok": True, "name": "ikee考务中心", "version": "2.2.1",
+    return jsonify({"ok": True, "name": "iKeExam", "version": __version__,
                     "setup": auth.needs_setup()})
 
 
@@ -707,7 +708,7 @@ def admin_api_ping():
 def admin_api_about():
     """关于：署名 / 协议 / 仓库（桌面老师端「关于」对话框用）"""
     return jsonify({
-        "name": "ikee考务中心",
+        "name": "iKeExam",
         "author": "小可",
         "site": "https://www.ikee002.top/",
         "repo": "https://github.com/zk26/ikeexam",
@@ -2054,6 +2055,14 @@ def api_hello():
 
     name = (d.get("name") or "").strip()
     seat = (d.get("seat") or "").strip()
+    fresh_login = d.get("fresh_login") is True
+    existing = db.get_student(host) or {}
+    if not fresh_login:
+        if ((not existing and db.was_logged_out(host))
+                or (existing and (not existing.get("token_hash")
+                                  or not db.verify_student(host, _request_token(d))))):
+            return jsonify({"ok": False, "session_expired": True,
+                            "msg": "登录状态已清除，请重新填写姓名和座位号"}), 403
     client_ip = request.remote_addr or ""
     ex = _student_exam()
     passwordless = bool(ex and ex.get("passwordless"))
@@ -2098,12 +2107,22 @@ def api_hello():
             if not ok_r:
                 return jsonify({"ok": False, "msg": msg_r}), 403
 
+    if not identity_change and name and seat and not profile_correction and existing:
+        identity_change = (name != (existing.get("name") or "").strip()
+                           or seat != (existing.get("seat") or ""))
+    if identity_change and not fresh_login and not passwordless:
+        return jsonify({"ok": False, "session_expired": True,
+                        "msg": "考生身份已更换，请重新填写姓名和座位号"}), 403
+
     ok, msg, issued = db.register_student(
         host, client_ip, d.get("mac", ""),
         name=name, seat=seat, token=_request_token(d),
-        preserve_profile=profile_correction, clear_participant=identity_change)
+        preserve_profile=profile_correction, clear_participant=identity_change,
+        allow_reissue=fresh_login, rotate_token=fresh_login or identity_change)
     if not ok:
         return jsonify({"ok": False, "msg": msg}), 403
+    if fresh_login:
+        db.clear_logout_marker(host)
     student_record = db.get_student(host) or {}
     name = student_record.get("name") or ""
     seat = student_record.get("seat") or ""
@@ -2224,7 +2243,7 @@ def api_poll():
     """轻量心跳，只取状态和命令"""
     host, _stu, err = _student_auth()
     if err:
-        return jsonify({"ok": False, "msg": err}), 403
+        return jsonify({"ok": False, "session_expired": True, "msg": err}), 403
     try:
         progress = json.loads(request.args.get("progress") or "{}")
     except Exception:

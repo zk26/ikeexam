@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{% block title %}ikee考务中心{% endblock %}</title>
+<title>{% block title %}iKeExam{% endblock %}</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232563eb'/%3E%3Ctext x='16' y='22' font-size='16' font-weight='bold' text-anchor='middle' fill='%23fff' font-family='sans-serif'%3E%E8%80%83%3C/text%3E%3C/svg%3E">
 <style>
 /* ============================================================
-   Design System — ikee考务中心
+   Design System — iKeExam
    Based on UI/UX Pro Max guidelines:
    - 8px spacing grid
    - 16px base font, 1.5 line-height
@@ -18,14 +18,14 @@
 :root{
   /* Primitive palette shared with the desktop client */
   --cream:#FCF8F2; --white:#FFFFFF; --navy:#27324A; --text-muted:#5F6B7D;
-  --mint:#E9FBF1; --green:#20C46A; --sky:#E6F7FB; --blue:#38BDF8;
+  --mint:#E9FBF1; --green:#0F766E; --sky:#E6F7FB; --blue:#38BDF8;
   --coral:#FFB4AA; --danger:#C2414B; --lemon:#F1F9D8; --yellow:#F6C945;
   --lavender:#E6E6FA; --purple:#8B7CF6;
   --soft-surface:color-mix(in srgb,var(--navy) 5%,var(--white));
   --soft-line:color-mix(in srgb,var(--navy) 16%,var(--white));
   --disabled:color-mix(in srgb,var(--navy) 14%,var(--white));
   /* Compatibility aliases used by existing page-level styles */
-  --brand:var(--green);   --brand-d:var(--green);   --brand-l:var(--mint);
+  --brand:var(--green);   --brand-d:#0B5D57;   --brand-l:var(--mint);
   --brand-50:var(--mint); --brand-100:var(--sky);   --brand-200:var(--blue);
   --brand-600:var(--green); --brand-700:var(--navy); --brand-900:var(--navy);
   /* Semantic aliases */
@@ -425,6 +425,46 @@ ul.tips{margin:8px 0 8px 20px;font-size:.8125rem;color:var(--ink-2);line-height:
 }
 
 /* ============================================================
+   iKeExam Campus — project-owned visual layer
+   A calm teal navigation, paper grid and section rails distinguish
+   the product while retaining the playful geometric foundation.
+   ============================================================ */
+body{background-color:var(--cream);background-image:radial-gradient(#DCE7E3 1px,transparent 1px);
+     background-size:22px 22px}
+body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+     background:linear-gradient(180deg,rgba(252,248,242,.2),var(--cream) 42%)}
+.nav{background:#F7FBF9;box-shadow:0 4px 0 rgba(39,50,74,.08)}
+.nav .brand{background:#FFFFFF;border-color:#0F766E;box-shadow:4px 4px 0 #CDE7E1;
+     padding-left:10px}
+.brand-word{display:inline-flex;align-items:baseline;gap:0;letter-spacing:-.4px}
+.brand-word strong{color:#0F766E;font-size:1.14rem}
+.brand-product{margin-left:7px;padding:2px 7px;border-radius:6px;background:var(--lemon);
+     color:var(--navy);font-size:.66rem;font-weight:800;letter-spacing:.4px}
+.nav a.on{background:#0F766E;color:#FFFFFF;border-color:var(--navy)}
+.wrap{padding-top:30px}
+.card{border-radius:18px;box-shadow:6px 6px 0 #D6E4DF}
+.card::before{content:"";position:absolute;left:-2px;top:24px;width:6px;height:44px;
+     background:#0F766E;border:2px solid var(--navy);border-radius:0 6px 6px 0}
+.page-kicker{background:#FFFFFF;border-color:#0F766E;color:#0B5D57;letter-spacing:.6px}
+h1{letter-spacing:-.5px}
+h2::before{background:#0F766E;border-color:#0F766E;border-radius:2px;
+     box-shadow:3px 3px 0 #CDE7E1;transform:rotate(45deg)}
+th{background:#EEF6F3}
+.btn,.tbtn{box-shadow:3px 3px 0 #B9D7CF}
+.btn:hover,.tbtn:hover{box-shadow:4px 4px 0 #9BC8BC}
+.btn.green,.tbtn.on{background:#0F766E;color:#FFFFFF}
+input:focus,select:focus,textarea:focus{box-shadow:4px 4px 0 #A7D8CB}
+.stat{border-color:#C9DDD6;box-shadow:4px 4px 0 #D6E4DF}
+.stat::before{content:"";position:absolute;left:0;top:0;right:0;height:5px;background:#0F766E}
+.stat:nth-child(3n+2)::before{background:#E79A8D}
+.stat:nth-child(3n+3)::before{background:#D3B928}
+.flash{border-left-color:#0F766E}
+@media (max-width:600px){
+  .brand-product{display:none}
+  .card::before{top:18px;height:36px}
+}
+
+/* ============================================================
    Responsive
    ============================================================ */
 @media (max-width:1100px){
@@ -491,7 +531,7 @@ ul.tips{margin:8px 0 8px 20px;font-size:.8125rem;color:var(--ink-2);line-height:
   <span class="geo geo-cross"></span>
 </div>
 <div class="nav">
-  <span class="brand"><img class="brand-logo" src="/static/logo.png" alt="">ikee考务中心</span>
+  <span class="brand"><img class="brand-logo" src="/static/logo.png" alt=""><span class="brand-word"><strong>iKe</strong>Exam<span class="brand-product">考试中心</span></span></span>
   {# 每项都带图标：一眼能扫出功能；aria-current 让屏幕阅读器知道当前页 #}
   {% set nav_items = [('/', '', '控制台', 'monitor'),
                       ('/questions', '/question', '题库', 'book'),
@@ -786,7 +826,7 @@ document.addEventListener('submit', function (e) {
 <footer style="position:relative;z-index:1;text-align:center;padding:22px 12px;
                 color:var(--text-muted);font-size:12px;border-top:2px solid var(--navy);
                 margin-top:28px;line-height:1.8">
-  ikee考务中心 · 小可 自主开发 ·
+  iKeExam · 小可 自主开发 ·
   <a href="https://www.ikee002.top/" target="_blank" rel="noopener">ikee002.top</a> ·
   <a href="https://github.com/zk26/ikeexam" target="_blank" rel="noopener">GitHub 仓库</a> ·
   MIT License

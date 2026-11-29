@@ -38,9 +38,9 @@ def login(client, password="Admin@123"):
     return token, response
 
 
-def hello(client, host, name, seat="1", token=None, remote="127.0.0.1"):
+def hello(client, host, name, seat="1", token=None, remote="127.0.0.1", fresh=False):
     payload = {"hostname": host, "client_id": host, "mac": "",
-               "name": name, "seat": seat}
+               "name": name, "seat": seat, "fresh_login": fresh}
     if token:
         payload["token"] = token
     response = client.post("/api/hello", json=payload,
@@ -135,9 +135,10 @@ _, first = hello(victim, "PC-SWAP", "先来的", "1")
 victim.post("/api/theory/submit", headers={"X-Exam-Token": first["token"]},
             json={"host": "PC-SWAP", "exam_id": eid,
                   "answers": {str(qid): "B"}})
-_, second = hello(victim, "PC-SWAP", "后来的", "2", token=first["token"])
+_, second = hello(victim, "PC-SWAP", "后来的", "2", token=first["token"], fresh=True)
 check("换学生后参与者 ID 更新", second.get("participant_id") != first.get("participant_id"),
       second)
+check("换学生后会话令牌轮换", bool(second.get("token")) and second["token"] != first["token"], second)
 victim.post("/api/theory/submit", headers={"X-Exam-Token": second["token"]},
             json={"host": "PC-SWAP", "exam_id": eid,
                   "answers": {str(qid): "A"}})
@@ -175,13 +176,13 @@ check("原考生在宽限期仍恢复原身份", r.status_code == 200
       and same_student.get("student", {}).get("name") == "旧考生"
       and same_student.get("phase") == "ended", same_student)
 r, new_student = hello(swap_client, "PC-END-SWAP", "新考生", "2",
-                       token=old_student["token"])
+                       token=old_student["token"], fresh=True)
 check("换考生使用新姓名座位并回到待考", r.status_code == 200
       and new_student.get("exam") is None and new_student.get("phase") == "idle"
       and new_student.get("student", {}).get("name") == "新考生"
       and new_student.get("student", {}).get("seat") == "2", new_student)
-check("换考生保留机器令牌", new_student.get("token") == old_student.get("token"),
-      new_student)
+check("换学生后会话令牌轮换", bool(new_student.get("token"))
+      and new_student.get("token") != old_student.get("token"), new_student)
 check("换考生清除旧当前参与者绑定",
       db.current_participant("PC-END-SWAP", swap_eid) == 0)
 swap_rows = {row["name"]: row for row in db.full_report(swap_eid)
