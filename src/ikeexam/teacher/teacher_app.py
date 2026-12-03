@@ -412,6 +412,46 @@ def make_tree(parent, columns, headings, widths, stretch=None, height=10,
         tree.heading(column, text=title)
         tree.column(column, width=widths[index], minwidth=35,
                     anchor="w", stretch=(column == stretch))
+    # hover 效果：鼠标经过时高亮行
+    _hovered = [None]
+
+    def _on_motion(event):
+        row = tree.identify_row(event.y)
+        if row == _hovered[0]:
+            return
+        # 恢复上一行
+        if _hovered[0]:
+            try:
+                tags = list(tree.item(_hovered[0], "tags") or [])
+                if "hover" in tags:
+                    tags.remove("hover")
+                    tree.item(_hovered[0], tags=tags)
+            except Exception:
+                pass
+        # 高亮当前行（如果未被选中）
+        if row and row not in tree.selection():
+            try:
+                tags = list(tree.item(row, "tags") or [])
+                if "hover" not in tags:
+                    tags.append("hover")
+                    tree.item(row, tags=tags)
+            except Exception:
+                pass
+        _hovered[0] = row
+
+    def _on_leave(event):
+        if _hovered[0]:
+            try:
+                tags = list(tree.item(_hovered[0], "tags") or [])
+                if "hover" in tags:
+                    tags.remove("hover")
+                    tree.item(_hovered[0], tags=tags)
+            except Exception:
+                pass
+        _hovered[0] = None
+
+    tree.bind("<Motion>", _on_motion, add="+")
+    tree.bind("<Leave>", _on_leave, add="+")
 
     def fit_heading(event):
         if tree.identify_row(event.y):
@@ -611,10 +651,15 @@ class TeacherApp:
             env["EXAM_HTTP_PORT"] = str(port)
         except Exception:
             port, host = DEFAULT_PORT, "127.0.0.1"
+        # 本机地址（127.0.0.1/localhost）→ 绑定 0.0.0.0 让学生机能连；
+        # 其他地址（如 192.168.x.x）→ 绑定该地址。
+        # --lan-ip 始终传实际对外 IP（留空让服务端自动探测）。
+        bind_host = "0.0.0.0" if host in ("127.0.0.1", "localhost", "::1") else host
+        lan_ip = "" if bind_host == "0.0.0.0" else host
         try:
             process = subprocess.Popen(
-                [interpreter, server_script, "--host", host,
-                 "--port", str(port), "--lan-ip", host],
+                [interpreter, server_script, "--host", bind_host,
+                 "--port", str(port), "--lan-ip", lan_ip],
                 cwd=os.path.dirname(server_script), env=env,
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
@@ -1096,10 +1141,22 @@ class ExamManager(PageBase):
         self.summary.pack(side="right")
 
         row1 = ttk.Frame(self)
-        row1.grid(row=1, column=0, sticky="ew", pady=(0, 5))
+        row1.grid(row=1, column=0, sticky="ew", pady=(0, 7))
         self.btn_new = self.add_action(make_button(
             row1, "新建考试", self._new, accent=True))
         self.btn_new.pack(side="left", padx=(0, 4))
+        commands = (
+            ("start", "开始考试", self._start),
+            ("pause_resume", "暂停", self._pause_or_resume),
+            ("stop", "结束考试", self._stop),
+            ("regrade", "重新评分", self._regrade),
+            ("rejudge", "重判程序填空", self._rejudge),
+        )
+        self.buttons = {}
+        for key, text, command in commands:
+            self.buttons[key] = self.add_action(make_button(
+                row1, text, command, danger=key == "stop"))
+            self.buttons[key].pack(side="left", padx=(0, 3))
         self.export_var = tk.StringVar(value="csv")
         self.export_box = ttk.Combobox(row1, textvariable=self.export_var,
                                        values=("json", "csv", "xlsx", "zip"),
@@ -1114,23 +1171,7 @@ class ExamManager(PageBase):
         self.btn_refresh = self.add_action(make_button(
             row1, "刷新", self.main.refresh_all))
         self.btn_refresh.pack(side="right", padx=4)
-
-        row2 = ttk.Frame(self)
-        self.rowconfigure(2, weight=0)
-        row2.grid(row=2, column=0, sticky="ew", pady=(0, 7))
-        commands = (
-            ("start", "开始考试", self._start), ("pause", "暂停", self._pause),
-            ("resume", "恢复", self._resume),
-            ("stop", "结束考试", self._stop),
-            ("regrade", "重新评分", self._regrade),
-            ("rejudge", "重判程序填空", self._rejudge),
-        )
-        self.buttons = {}
-        for key, text, command in commands:
-            self.buttons[key] = self.add_action(make_button(
-                row2, text, command, danger=key == "stop"))
-            self.buttons[key].pack(side="left", padx=(0, 3))
-        self.rowconfigure(3, weight=1)
+        self.rowconfigure(2, weight=1)
         holder, self.tree = make_tree(
             self, ("id", "code", "title", "klass", "duration", "status"),
             ("ID", "考试编号", "考试名称", "班级", "时长", "状态"),
@@ -1138,7 +1179,7 @@ class ExamManager(PageBase):
             selectmode="extended")
         for column in ("id", "duration", "status"):
             self.tree.column(column, anchor="center")
-        holder.grid(row=3, column=0, sticky="nsew")
+        holder.grid(row=2, column=0, sticky="nsew")
         for key, color in STATUS_COLORS.items():
             self.tree.tag_configure(f"status-{key}", foreground=color)
 
@@ -1220,13 +1261,17 @@ class ExamManager(PageBase):
         states = {
             "export": exam is not None,
             "start": exam is not None and status in ("draft", "idle"),
-            "pause": status == "running", "resume": status == "paused",
+            "pause_resume": active,
             "stop": active, "regrade": exam is not None,
             "rejudge": exam is not None,
         }
         for key, widget in self.buttons.items():
             widget.configure(state="normal" if states[key] else "disabled")
         self.btn_export.configure(state="normal" if exam else "disabled")
+        # 暂停/恢复按钮：按考试状态切换显示
+        if "pause_resume" in self.buttons:
+            text = "恢复" if status == "paused" else "暂停"
+            self.buttons["pause_resume"].configure(text=text)
 
     def _new(self):
         if self.app.busy:
@@ -1364,6 +1409,16 @@ class ExamManager(PageBase):
     def _resume(self):
         self._simple_action("恢复考试", self.api.resume_exam,
                             "考试已恢复")
+
+    def _pause_or_resume(self):
+        """合并按钮：按当前考试状态决定暂停还是恢复"""
+        exam = self._selected()
+        if not exam:
+            return
+        if exam.get("status") == "paused":
+            self._resume()
+        else:
+            self._pause()
 
     def _theory(self):
         exam = self._require_selected()
@@ -1711,19 +1766,17 @@ class ExamEditor:
                              style="Muted.TLabel")
         self.tip.pack(side="right")
         notebook_style = ttk.Style(self.top)
-        notebook_style.configure("Exam.TNotebook", background=BG,
-                                 bordercolor=LINE, borderwidth=0)
+        notebook_style.configure("Exam.TNotebook", background=BG, borderwidth=0)
         notebook_style.configure(
             "Exam.TNotebook.Tab", background=_UI["lemon"], foreground=INK,
-            padding=(10, 8), font=(FONT, 11, "bold"), borderwidth=2,
-            bordercolor=LINE, lightcolor=LINE, darkcolor=LINE)
+            padding=(12, 9), font=(FONT, 11, "bold"), borderwidth=0)
         notebook_style.map(
             "Exam.TNotebook.Tab",
-            background=[("selected", _UI["lavender"]), ("active", _UI["sky"]),
+            background=[("selected", _UI["primary"]), ("active", _UI["sky"]),
                         ("disabled", BG)],
-            foreground=[("selected", INK), ("active", INK),
-                        ("disabled", _UI["disabled_fg"])],
-            bordercolor=[("selected", _UI["purple"]), ("active", LINE)])
+            foreground=[("selected", _UI["text_on_accent"]),
+                        ("active", INK),
+                        ("disabled", _UI["disabled_fg"])])
         self.notebook = ttk.Notebook(outer, style="Exam.TNotebook")
         self.notebook.enable_traversal()
         self.notebook.bind("<<NotebookTabChanged>>", self._on_tab_changed)
@@ -3108,6 +3161,8 @@ class QuestionBank(PageBase):
         self.btn_new = self.add_action(make_button(
             bar, "新增题目", lambda: QuestionEditor(self, None), accent=True))
         self.btn_new.pack(side="right")
+        self.btn_ocr = self.add_action(make_button(bar, "OCR 识别", self._ocr_import))
+        self.btn_ocr.pack(side="right", padx=4)
         self.btn_tidy = self.add_action(make_button(bar, "整理分类", self._tidy))
         self.btn_tidy.pack(side="right", padx=4)
         self.btn_import = self.add_action(make_button(bar, "JSON 导入", self._import))
@@ -3118,9 +3173,9 @@ class QuestionBank(PageBase):
         self.summary = ttk.Label(self, text="", style="Muted.TLabel")
         self.summary.grid(row=1, column=0, sticky="w", pady=(0, 4))
         holder, self.tree = make_tree(
-            self, ("id", "type", "category", "difficulty", "source", "score", "stem"),
-            ("ID", "题型", "分类", "难度", "来源", "分值", "题干"),
-            (42, 74, 105, 60, 110, 48, 335), stretch="stem", height=13)
+            self, ("id", "type", "subject", "category", "difficulty", "source", "score", "stem"),
+            ("ID", "题型", "学科", "分类", "难度", "来源", "分值", "题干"),
+            (42, 70, 65, 95, 55, 100, 45, 310), stretch="stem", height=13)
         holder.grid(row=2, column=0, sticky="nsew")
         bottom = ttk.Frame(self)
         bottom.grid(row=3, column=0, sticky="ew", pady=(6, 0))
@@ -3162,6 +3217,7 @@ class QuestionBank(PageBase):
             qid = str(question.get("id"))
             self.tree.insert("", "end", iid=qid, values=(
                 qid, QTYPE_NAMES.get(question.get("qtype"), question.get("qtype")),
+                question.get("subject") or "—",
                 question.get("category") or "未分类",
                 question.get("difficulty") or "未整理",
                 question.get("source") or "未整理",
@@ -3244,6 +3300,36 @@ class QuestionBank(PageBase):
 
         self.main.task(work, success, controls=self.action_controls(),
                        busy_text="正在导入理论题…")
+
+    def _ocr_import(self):
+        """OCR 拍照识别导入题目"""
+        if self.app.busy:
+            return
+        
+        from ocr_import_dialog import OcrImportDialog
+        
+        def on_import(questions):
+            """OCR 对话框确认导入后的回调"""
+            if not questions:
+                return
+            
+            def work():
+                return self.api.import_questions(questions)
+            
+            def success(result):
+                if result.get("ok"):
+                    mb.showinfo("导入完成",
+                                f"OCR 导入 {result.get('added', 0)} 题，"
+                                f"跳过 {result.get('skipped', 0)} 题。",
+                                parent=self.main.root)
+                    self.main.refresh_all()
+                else:
+                    self.main.show_failure(result, "OCR 导入失败")
+            
+            self.main.task(work, success, controls=self.action_controls(),
+                           busy_text="正在导入 OCR 识别的题目…")
+        
+        OcrImportDialog(self.main.root, self.api, on_import)
 
     def _tidy(self):
         if self.app.busy:
@@ -3358,13 +3444,22 @@ class QuestionEditor:
 
         meta = ttk.Frame(form)
         meta.grid(row=5, column=0, sticky="ew", pady=6)
-        ttk.Label(meta, text="分类").pack(side="left")
+        ttk.Label(meta, text="学科").pack(side="left")
+        self.subject_var = tk.StringVar()
+        self.subject_box = ttk.Combobox(meta, textvariable=self.subject_var,
+                                        width=10, values=("语文", "数学", "英语",
+                                                          "物理", "化学", "生物",
+                                                          "历史", "地理", "政治",
+                                                          "信息技术", "通用技术", ""))
+        self.subject_box.pack(side="left", padx=5)
+        self.controls.append(self.subject_box)
+        ttk.Label(meta, text="分类").pack(side="left", padx=(12, 5))
         self.category_var = tk.StringVar()
-        self._entry(meta, textvariable=self.category_var, width=20).pack(
+        self._entry(meta, textvariable=self.category_var, width=16).pack(
             side="left", padx=5)
         ttk.Label(meta, text="来源").pack(side="left", padx=(12, 5))
         self.source_var = tk.StringVar(value="自创题")
-        self._entry(meta, textvariable=self.source_var, width=20).pack(side="left")
+        self._entry(meta, textvariable=self.source_var, width=16).pack(side="left")
 
         self.code_frame = ttk.LabelFrame(form, text="程序填空专用", padding=7)
         self.code_frame.grid(row=6, column=0, sticky="nsew", pady=4)
@@ -3426,10 +3521,10 @@ class QuestionEditor:
 
     def _update_hint(self):
         hints = {
-            "single": "单选题答案填一个字母，如 A。",
-            "multi": "多选题答案填多个字母，如 ABC。",
+            "single": "单选题答案填一个字母，如 A。选项可用 img:图片名 引用图片。",
+            "multi": "多选题答案填多个字母，如 ABC。选项可用 img:图片名 引用图片。",
             "judge": "判断题答案填：正确 / 错误（或 T / F）。",
-            "blank": "填空题答案可填写文字；多个空由服务端按题目规则判定。",
+            "blank": "填空题答案可填写文字；多个空用 || 分隔。题干可用 img:图片名 引用图片。",
             "code": "程序填空：代码模板用 ____ 标空；各空答案用 || 分隔。",
             "drag": "拖拽题答案如 1:A|2:B；槽位数量必须与答案段数一致。",
         }
@@ -3466,6 +3561,7 @@ class QuestionEditor:
         options = question.get("options") or []
         self.options_text.insert("1.0", "\n".join(str(item) for item in options))
         self.answer_text.insert("1.0", question.get("answer") or "")
+        self.subject_var.set(question.get("subject") or "")
         self.category_var.set(question.get("category") or "")
         self.source_var.set(question.get("source") or "")
         self.language_var.set(question.get("language") or "python")
@@ -3514,6 +3610,7 @@ class QuestionEditor:
         return {
             "qtype": qtype, "stem": stem, "options": options,
             "answer": answer, "score": score,
+            "subject": self.subject_var.get().strip(),
             "category": self.category_var.get().strip(),
             "difficulty": self.difficulty_var.get().strip(),
             "source": self.source_var.get().strip(),

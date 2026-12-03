@@ -1855,28 +1855,18 @@ class ExamClient:
                 pass
 
     def _finish_force_exit(self):
-        """主线程：显示结束提示后清理并销毁窗口。"""
-        try:
-            import tkinter.messagebox as _mb
-            message = ("老师已结束考试，你的答卷已提交。\n\n"
-                       "客户端现在关闭，可以安静地离开座位了。")
-            if not getattr(self, "_force_submit_ok", True):
-                message = ("老师已结束考试，但部分答卷未能提交。\n\n"
-                           "请留在座位并联系老师处理，客户端现在关闭。")
-            _mb.showinfo("考试已结束", message)
-        except Exception:
-            pass
+        """主线程：显示结束页（不关闭客户端，保留上一趟考试信息等下一趟）。"""
         try:
             self.state["phase"] = "ended"
             self.state["section"] = None
+            # 记录刚结束的考试 ID，用于区分"刚考完的学生"和"下一批学生"
+            ex = self.state.get("exam") or {}
+            if ex.get("id"):
+                self.state["ended_exam_id"] = ex["id"]
             self._notify_ui()
         except Exception:
             pass
-        try:
-            self._shutdown_after_force_exit()
-        finally:
-            if self.root:
-                self.root.destroy()
+        # 不关闭客户端、不销毁窗口 —— 学生可以在等待页等下一趟考试
 
     def _handle_commands(self, cmds):
         acked = []

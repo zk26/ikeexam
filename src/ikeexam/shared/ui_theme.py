@@ -245,7 +245,7 @@ def apply_theme(root, mode="light", base_size=10):
     style.configure("TFrame", background=tokens["bg"])
     style.configure("Surface.TFrame", background=tokens["surface"])
     style.configure("Card.TFrame", background=tokens["surface"], relief="solid",
-                    borderwidth=2, bordercolor=tokens["border"])
+                    borderwidth=1, bordercolor=tokens["border"])
     for name, color in (("Mint", tokens["mint"]), ("Sky", tokens["sky"]),
                         ("Coral", tokens["coral"]), ("Lemon", tokens["lemon"]),
                         ("Lavender", tokens["lavender"])):
@@ -276,34 +276,41 @@ def apply_theme(root, mode="light", base_size=10):
                           ("disabled", tokens["disabled_fg"])],
               bordercolor=[("selected", tokens["primary"]),
                            ("active", tokens["border"])])
-    style.configure("TButton", relief="solid", borderwidth=2, padding=(14, 8),
-                    anchor="center", background=tokens["surface"],
-                    foreground=tokens["text"], bordercolor=tokens["border"], font=bold)
+    style.configure("TButton", relief="flat", borderwidth=0, padding=(16, 9),
+                    anchor="center", background=tokens["surface_alt"],
+                    foreground=tokens["text"], font=bold)
     style.map("TButton",
-              background=[("pressed", tokens["lemon"]),
+              background=[("pressed", tokens["primary_soft"]),
                           ("active", tokens["sky"]),
                           ("disabled", tokens["disabled_bg"])],
-              foreground=[("disabled", tokens["disabled_fg"])],
-              bordercolor=[("focus", tokens["focus_ring"])])
-    style.configure("Accent.TButton", relief="solid", borderwidth=2,
-                    padding=(16, 9), background=tokens["primary"],
-                    foreground=tokens["text_on_accent"], font=bold,
-                    bordercolor=tokens["border"])
+              foreground=[("disabled", tokens["disabled_fg"])])
+    style.configure("Accent.TButton", relief="flat", borderwidth=0,
+                    padding=(20, 10), background=tokens["primary"],
+                    foreground=tokens["text_on_accent"], font=bold)
     style.map("Accent.TButton",
               background=[("pressed", tokens["primary_active"]),
                           ("active", tokens["primary_hover"]),
                           ("disabled", tokens["disabled_bg"])],
               foreground=[("disabled", tokens["disabled_fg"])])
-    style.configure("Danger.TButton", relief="solid", borderwidth=2,
-                    padding=(14, 8), background=tokens["danger_soft"],
-                    foreground=tokens["text_strong"], bordercolor=tokens["border"])
+    style.configure("Danger.TButton", relief="flat", borderwidth=0,
+                    padding=(16, 9), background=tokens["danger"],
+                    foreground="#FFFFFF", font=bold)
     style.map("Danger.TButton",
-              background=[("pressed", tokens["danger"]),
-                          ("active", tokens["coral"])],
-              foreground=[("pressed", "#FFFFFF")])
-    style.configure("Ghost.TButton", relief="solid", borderwidth=2,
-                    padding=(10, 5), background=tokens["surface"],
-                    foreground=tokens["text"], font=bold, bordercolor=tokens["border"])
+              background=[("pressed", "#B91C1C"),
+                          ("active", "#EF4444"),
+                          ("disabled", tokens["disabled_bg"])],
+              foreground=[("pressed", "#FFFFFF"),
+                          ("disabled", tokens["disabled_fg"])])
+    style.configure("Success.TButton", relief="flat", borderwidth=0,
+                    padding=(16, 9), background=tokens["success"],
+                    foreground="#FFFFFF", font=bold)
+    style.map("Success.TButton",
+              background=[("pressed", "#15803D"),
+                          ("active", "#22C55E"),
+                          ("disabled", tokens["disabled_bg"])])
+    style.configure("Ghost.TButton", relief="flat", borderwidth=0,
+                    padding=(12, 6), background=tokens["surface"],
+                    foreground=tokens["text"], font=bold)
     style.map("Ghost.TButton",
               background=[("pressed", tokens["lavender"]),
                           ("active", tokens["sky"])])
@@ -354,34 +361,29 @@ def apply_theme(root, mode="light", base_size=10):
               foreground=[("selected", tokens["text_on_accent"])],
               arrowcolor=[("active", tokens["primary"])])
 
-    style.configure("TNotebook", background=tokens["bg"], bordercolor=tokens["border"],
-                    borderwidth=0, tabmargins=(0, 8, 0, 0))
-    style.configure("Main.TNotebook", background=tokens["bg"],
-                    bordercolor=tokens["border"], borderwidth=0,
+    style.configure("TNotebook", background=tokens["bg"], borderwidth=0,
                     tabmargins=(0, 8, 0, 0))
+    style.configure("Main.TNotebook", background=tokens["bg"], borderwidth=0,
+                    tabmargins=(0, 8, 0, 0))
+    # 标签布局：纯平面，无边框无阴影，选中仅变背景色
     tab_layout = [
-        ("Notebook.tab", {"sticky": "nswe", "bordercolor": tokens["tab_bg"],
-                          "lightcolor": tokens["tab_bg"],
-                          "darkcolor": tokens["tab_bg"], "children": [
-            ("Notebook.padding", {"side": "top", "sticky": "nswe", "children": [
-                ("Notebook.label", {"side": "top", "sticky": ""})
+        ("Notebook.tab", {"sticky": "nswe", "children": [
+            ("Notebook.padding", {"sticky": "nswe", "children": [
+                ("Notebook.label", {"sticky": ""})
             ]})
         ]})
     ]
     for tab_style in ("TNotebook.Tab", "Main.TNotebook.Tab", "Exam.TNotebook.Tab"):
         style.configure(tab_style, background=tokens["tab_bg"],
-                        foreground=tokens["text"], padding=(16, 9),
-                        font=bold, borderwidth=2, bordercolor=tokens["border"],
-                        lightcolor=tokens["border"], darkcolor=tokens["border"])
+                        foreground=tokens["text_muted"], padding=(20, 11),
+                        font=bold, borderwidth=0)
         style.map(tab_style,
-                  background=[("selected", tokens["lavender"]),
+                  background=[("selected", tokens["primary"]),
                               ("active", tokens["sky"]),
                               ("disabled", tokens["disabled_bg"])],
-                  foreground=[("selected", tokens["text_strong"]),
-                              ("active", tokens["text"]),
-                              ("disabled", tokens["disabled_fg"])],
-                  bordercolor=[("selected", tokens["purple"]),
-                               ("active", tokens["border"])])
+                  foreground=[("selected", tokens["text_on_accent"]),
+                              ("active", tokens["text_strong"]),
+                              ("disabled", tokens["disabled_fg"])])
         try:
             style.layout(tab_style, tab_layout)
         except tk.TclError:
@@ -391,9 +393,12 @@ def apply_theme(root, mode="light", base_size=10):
         style.configure(tv, background=tokens["surface"],
                         fieldbackground=tokens["surface"], foreground=tokens["text"],
                         rowheight=36, bordercolor=tokens["border"], borderwidth=1,
-                        font=body)
-        style.map(tv, background=[("selected", tokens["mint"])],
-                  foreground=[("selected", tokens["text_strong"])])
+                        font=body, relief="solid")
+        style.map(tv,
+                  background=[("selected", tokens["primary"]),
+                              ("active", tokens["primary_soft"])],
+                  foreground=[("selected", tokens["text_on_accent"]),
+                              ("active", tokens["text_strong"])])
     for hd in ("Treeview.Heading", "Data.Treeview.Heading"):
         style.configure(hd, background=tokens["heading"],
                         foreground=tokens["text_strong"], font=bold,
@@ -611,7 +616,9 @@ def autofit_tree_column(tree, column):
 def style_tree_tags(tree, tokens=None):
     tokens = tokens or LIGHT
     tree.tag_configure("odd", background=tokens["row_alt"])
-    tree.tag_configure("selected", background=tokens["primary_soft"],
+    tree.tag_configure("selected", background=tokens["primary"],
+                       foreground=tokens["text_on_accent"])
+    tree.tag_configure("hover", background=tokens["primary_soft"],
                        foreground=tokens["text_strong"])
 
 

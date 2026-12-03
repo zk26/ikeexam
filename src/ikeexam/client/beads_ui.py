@@ -480,8 +480,8 @@ class BeadPanel(tk.Frame, AutoSaveMixin):
 
     # ---------- 画布 ----------
     def _fit_cell(self, width, height):
-        """大窗口放大格子，小窗口缩小；最小 8px 时用滚动条兜底。"""
-        return max(8, min(28, (min(width, height) - 4) // self.n))
+        """格子大小自适应画布区域，让网格填满整个框。最小 8px 用滚动条兜底。"""
+        return max(8, (min(width, height) - 4) // self.n)
 
     def _resize_grid(self, event):
         cell = self._fit_cell(event.width, event.height)

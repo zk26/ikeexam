@@ -522,7 +522,8 @@ class App:
                 err = self.client.state.get("hello_error")
                 if err and hasattr(self, "login_tip"):
                     try:
-                        self.login_tip.config(text=err, fg=RED)
+                        self.login_tip.config(
+                            text=self._friendly_conn_error(err), fg=GRAY)
                     except Exception:
                         pass
             self.apply_state()
@@ -764,7 +765,6 @@ class App:
                   bg=CARD, fg=GRAY, font=(FONT, 9), relief="flat",
                   cursor="hand2", activebackground=CARD,
                   activeforeground=BLUE).pack(pady=(6, 0))
-        ui_theme.add_hard_shadow(card, 6, LINE)
 
         # 回车快捷提交
         self.e_name.bind("<Return>", lambda e: self.e_seat.focus())
@@ -1072,11 +1072,24 @@ class App:
         self._build_submitting(len(jobs))
         self.root.after(100, self._pump_submit_events)
 
+    @staticmethod
+    def _friendly_conn_error(err):
+        """把网络错误翻译成学生能看懂的提示"""
+        err = str(err or "")
+        if "10061" in err or "拒绝" in err:
+            return "未找到考试服务器，请让老师先启动服务端"
+        if "timed out" in err.lower() or "超时" in err:
+            return "连接超时，请检查网络是否在同一局域网"
+        if "URLError" in err or "urlopen" in err:
+            return "网络连接失败，请检查网络后重试"
+        return err or "正在寻找老师端，找到后自动进入…"
+
     def _show_login_error(self, message):
         """显式登录被名单/服务器拒绝时回登录页，不把学生困在连接页。"""
         self.swap(self.build_login)
         try:
-            self.login_tip.config(text=message, fg=RED)
+            self.login_tip.config(text=self._friendly_conn_error(message),
+                                  fg=RED)
         except Exception:
             pass
 
@@ -1089,8 +1102,7 @@ class App:
         if self._current_page() == "login":
             try:
                 self.login_tip.config(
-                    text=err or "正在自动寻找老师端，找到后会自动进入免密码考试…",
-                    fg=RED if err else GRAY)
+                    text=self._friendly_conn_error(err), fg=GRAY)
             except Exception:
                 pass
             def retry():
@@ -3785,8 +3797,12 @@ class App:
                 tk.Label(card, text=note, bg=CARD, fg=GREEN,
                          font=(FONT, 12, "bold"),
                          wraplength=460, justify="center").pack(pady=(8, 0))
-            tk.Label(card, text="请保持坐姿，等待老师指令", bg=CARD, fg=GRAY,
-                     font=(FONT, 12)).pack(pady=(6, 0))
+            tk.Label(card, text="请保持坐姿，等待老师开始下一趟考试",
+                     bg=CARD, fg=GREEN,
+                     font=(FONT, 12, "bold")).pack(pady=(6, 0))
+            tk.Label(card, text="老师开考后你会自动进入，无需重新登录",
+                     bg=CARD, fg=GRAY,
+                     font=(FONT, 10)).pack(pady=(2, 0))
             # 换考生：这台机器下一节课可能坐着别人，
             # 让他能在这里重新填姓名座位号，不用关掉程序再开
             tk.Button(card, text="重新登录（换考生）", command=self.back_to_login,
@@ -3815,7 +3831,7 @@ class App:
         if not self._clear_login_state(flush=False):
             return
         self.swap(self.build_login)
-        self.login_tip.config(text=message, fg=RED)
+        self.login_tip.config(text=self._friendly_conn_error(message), fg=RED)
 
     def _show_session_expired(self, message="", generation=None, token=None,
                               login_cleared=False):

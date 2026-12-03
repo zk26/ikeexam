@@ -400,6 +400,7 @@ def init():
         answer     TEXT NOT NULL,           -- 正确答案；multi 用 "AB"；blank 用 "答案"
         score      REAL DEFAULT 2,
         category   TEXT DEFAULT '',         -- 分类，便于抽题
+        subject    TEXT DEFAULT '',         -- 学科（语文/数学/英语/信息技术…）
         language   TEXT DEFAULT '',         -- 程序填空的语言：python / cpp（其余题型留空）
         code       TEXT DEFAULT '',         -- 程序填空的代码模板，用 ____ 标记空
         stdin_data TEXT DEFAULT '',         -- 程序填空的运行输入（可选）
@@ -884,6 +885,8 @@ def _migrate():
                      # 题库分类：难度（基础/进阶/挑战）+ 来源（自创题 / 2024年雅安会考 …）
                      ("difficulty", "ALTER TABLE questions ADD COLUMN difficulty TEXT DEFAULT ''"),
                      ("source", "ALTER TABLE questions ADD COLUMN source TEXT DEFAULT ''"),
+                     # 学科分类（语文/数学/英语/信息技术…）
+                     ("subject", "ALTER TABLE questions ADD COLUMN subject TEXT DEFAULT ''"),
                      # 拖拽题的槽位定义（JSON），程序填空不用它
                      ("payload", "ALTER TABLE questions ADD COLUMN payload TEXT DEFAULT ''"),
                      ("owner_exam_id", "ALTER TABLE questions ADD COLUMN owner_exam_id INTEGER DEFAULT 0")):
@@ -2170,13 +2173,14 @@ def _insert_question(c, q, owner_exam_id=0):
     if isinstance(payload, (dict, list)):
         payload = json.dumps(payload, ensure_ascii=False)
     cur = c.execute("""INSERT INTO questions(qtype,stem,options,answer,score,
-                        category,language,code,stdin_data,expected_output,
+                        category,subject,language,code,stdin_data,expected_output,
                         difficulty,source,payload,owner_exam_id,created_at)
-                       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                     (q["qtype"], q["stem"],
                      json.dumps(q.get("options", []), ensure_ascii=False),
                      str(q["answer"]).strip(), float(q.get("score", 2)),
                      q.get("category", ""),
+                     q.get("subject", "") or "",
                      q.get("language", "") or "",
                      q.get("code", "") or "",
                      q.get("stdin_data", "") or "",
@@ -2210,7 +2214,7 @@ def update_question(qid, q):
     所以这里的策略是：**传了才更新，没传就保留原值**。
     """
     opt = {"qtype": False, "stem": False, "options": False, "answer": False,
-           "score": False, "category": False,
+           "score": False, "category": False, "subject": False,
            "language": True, "code": True, "stdin_data": True,
            "expected_output": True,
            "difficulty": True, "source": True, "payload": True}
