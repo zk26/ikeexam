@@ -27,6 +27,16 @@ class ExcelGrader(BaseGrader):
             self.wb_v = self.wb_f
         self.doc = self.wb_f
 
+    def close(self):
+        for attr in ("wb_v", "wb_f"):
+            wb = getattr(self, attr, None)
+            if wb is not None:
+                try:
+                    wb.close()
+                except Exception:
+                    pass
+                setattr(self, attr, None)
+
     def _sheet(self, r):
         name = r.get("sheet")
         if name:
@@ -211,9 +221,11 @@ class ExcelGrader(BaseGrader):
         """数字格式，如 0.00 / 0% / ¥#,##0"""
         want = str(r.get("expect", {}).get("format", r.get("format")))
         cells = self._cells(r)
-        bad = [c.coordinate for c in cells if str(c.number_format) != want]
+        bad = [(c.coordinate, str(c.number_format))
+               for c in cells if str(c.number_format) != want]
         if bad:
-            return 0, f"{bad[:2]} 格式={bad and cells[0].number_format}≠{want}"
+            coord, got = bad[0]
+            return 0, f"{[b[0] for b in bad[:2]]} 格式={got}≠{want}"
         return (r.get("score", 0), "符合") if cells else (0, "未指定单元格")
 
     def check_alignment(self, r):

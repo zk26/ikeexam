@@ -105,6 +105,21 @@ def main():
         config = editor.get_config()
         assert config["key_press"]["enabled"] is False
         assert config["key_press"]["keys"] == ["q", "w"]
+        # 没填过的数字项走默认值，不能报「数值格式错误」
+        assert config["name_typing"]["rounds"] == 5
+        assert config["name_typing"]["seconds"] == 0
+        assert editor.validate() == ""
+        name_rounds = next(widget for field, widget, var in editor.fields["name_typing"]
+                           if field["key"] == "rounds")
+        name_rounds.delete(0, "end")
+        name_rounds.insert(0, "abc")
+        invalid = editor.get_config()
+        assert "打名字测试 · 每个学生打几遍" in (editor.validate() or "")
+        name_rounds.delete(0, "end")
+        name_rounds.insert(0, "6")
+        config = editor.get_config()
+        assert config["name_typing"]["rounds"] == 6
+        assert editor.validate() == ""
         print("[OK] 打字开关折叠、屏幕按键与范文选择正常")
     finally:
         root.destroy()

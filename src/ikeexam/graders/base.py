@@ -108,6 +108,9 @@ class BaseGrader(ABC):
         执行函数签名: func(rule: dict) -> (score: float, msg: str)
         """
 
+    def close(self):
+        """释放文档资源（子类覆盖）"""
+
     # ---------- 通用逻辑 ----------
     def run(self, rules):
         """
@@ -116,6 +119,12 @@ class BaseGrader(ABC):
         :return: (总分, 明细列表)
         """
         self.open()
+        try:
+            return self._run_checks(rules)
+        finally:
+            self.close()
+
+    def _run_checks(self, rules):
         ck = self.checkers()
         detail, total = [], 0.0
 
@@ -139,7 +148,7 @@ class BaseGrader(ABC):
                     partial = r.get("partial")
                     if partial is not None and got > 0:
                         got = float(partial)
-                    got = min(got, item["full"])
+                    got = max(0.0, min(got, item["full"]))
                     item["got"] = round(got, 2)
                     item["msg"] = msg
                 except Exception as e:

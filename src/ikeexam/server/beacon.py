@@ -27,7 +27,7 @@ import time
 from collections import OrderedDict
 
 # 广播端口（与 HTTP 服务端口分开，避免冲突）
-BEACON_PORT = 39100
+from ikeexam.shared.security import BEACON_PORT
 # 组播地址（广播不通时的备选，需要交换机开 IGMP Snooping）
 MULTICAST_GROUP = "239.192.168.1"
 MULTICAST_TTL = 2
@@ -139,7 +139,7 @@ def preferred_ip():
     ips = local_ips()
     if not ips:
         return "127.0.0.1"
-    for prefix in ("192.168.", "10.", "172.", "19."):
+    for prefix in ("192.168.", "10.", "172."):
         for ip in ips:
             if ip.startswith(prefix):
                 return ip
@@ -152,11 +152,13 @@ class Beacon:
     """
 
     def __init__(self, http_port=9000, name="机房考试服务器",
-                 interval=INTERVAL, use_multicast=False, logger=None):
+                 interval=INTERVAL, use_multicast=False, logger=None,
+                 instance_id=""):
         self.http_port = http_port
         self.name = name
         self.interval = interval
         self.use_multicast = use_multicast
+        self.instance_id = str(instance_id or "")[:32]
         self.logger = logger or (lambda m: None)
         self._stop = threading.Event()
         self._thread = None
@@ -184,6 +186,7 @@ class Beacon:
             "ip": ip,
             "port": port,
             "ts": int(time.time()),
+            "iid": self.instance_id,
         }, ensure_ascii=False).encode("utf-8")
         if len(payload) > MAX_RESPONSE_BYTES:
             raise ValueError("response_too_large")

@@ -522,12 +522,13 @@ def _run_windows(argv, stdin_data, files, compile_argv, wall, compile_wall,
         if hasattr(subprocess, "CREATE_NO_WINDOW"):
             no_window["creationflags"] = (subprocess.CREATE_NO_WINDOW |
                                           getattr(subprocess, "CREATE_SUSPENDED", 0x4))
-        try:
-            compile_job = _WindowsJob(max(int(mem_kb or 524288), 524288), 16)
-        except Exception as e:
-            return _result(SE, "", f"无法启用 Windows 编译资源限制: {e}", -1, None, 0.0)
+        compile_job = None
         try:
             if compile_argv:
+                try:
+                    compile_job = _WindowsJob(max(int(mem_kb or 524288), 524288), 16)
+                except Exception as e:
+                    return _result(SE, "", f"无法启用 Windows 编译资源限制: {e}", -1, None, 0.0)
                 if _cancelled(cancel_event):
                     return _result(CANCELLED, "", "已取消", None, None, 0.0)
                 with tempfile.TemporaryFile() as out_file, tempfile.TemporaryFile() as err_file:
@@ -559,7 +560,8 @@ def _run_windows(argv, stdin_data, files, compile_argv, wall, compile_wall,
                                    _decode(err_b, workdir),
                                    cp.returncode, None, compile_wall)
         finally:
-            compile_job.close()
+            if compile_job is not None:
+                compile_job.close()
 
         stdin_b = _to_bytes(stdin_data)
         if _cancelled(cancel_event):

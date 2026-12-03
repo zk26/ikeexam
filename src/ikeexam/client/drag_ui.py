@@ -83,6 +83,8 @@ class DragBoard(tk.Frame):
             except ValueError:
                 continue
             if 1 <= slot <= len(self.slots) and letter in LETTERS[:len(self.items)]:
+                # 同一字母只占一个槽位：先移除旧位置
+                self.placed = {k: v for k, v in self.placed.items() if v != letter}
                 self.placed[slot] = letter
         self._sync_state()
 

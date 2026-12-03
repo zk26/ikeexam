@@ -38,7 +38,7 @@ sys.path.insert(0, BASE)
 sys.path.insert(0, SRC_DIR)
 from ikeexam import __version__
 from ikeexam.shared.config_schema import RULE_TYPES
-from ikeexam.shared.security import material_name
+from ikeexam.shared.security import EXT_OF, material_name
 
 # 打包成 EXE 后路径规则不同（只读资源在解包目录、可写数据在 exe 旁边）：
 # 见 runtime.py 的说明。必须在 import db / auth 之前准备好，它们顶层会读环境变量。
@@ -217,7 +217,6 @@ TYPE_NAME = {"word": "WPS文字", "excel": "WPS表格", "ppt": "WPS演示"}
 # 题型中文名（含程序填空）
 QTYPE_CN = {"single": "单选", "multi": "多选", "judge": "判断",
             "blank": "填空", "code": "程序填空", "drag": "拖拽题"}
-EXT_OF = {"word": ".docx", "excel": ".xlsx", "ppt": ".pptx"}
 
 # 服务名 / 端口：给学生端自动发现用
 SERVER_NAME = os.environ.get("EXAM_SERVER_NAME", "机房考试服务器")
@@ -2016,6 +2015,35 @@ def admin_api_student_reset_token():
 
 # ==================== 学生端 API ====================
 
+_instance_id_cache = None
+
+
+def _get_instance_id():
+    """服务器实例标识（首次运行随机生成，用于 beacon 防伪验证）"""
+    global _instance_id_cache
+    if _instance_id_cache:
+        return _instance_id_cache
+    path = os.path.join(runtime.DATA_DIR, "instance_id")
+    try:
+        with open(path, "r", encoding="ascii") as f:
+            val = f.read().strip()
+        if val and len(val) == 32:
+            _instance_id_cache = val
+            return val
+    except OSError:
+        pass
+    import uuid
+    val = uuid.uuid4().hex
+    try:
+        with open(path, "w", encoding="ascii") as f:
+            f.write(val)
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+    _instance_id_cache = val
+    return val
+
+
 @app.route("/api/ping")
 def api_ping():
     """
@@ -2026,6 +2054,7 @@ def api_ping():
         "ok": True,
         "service": "exam",
         "name": SERVER_NAME,
+        "instance_id": _get_instance_id(),
         "port": HTTP_PORT,
         "ts": int(time.time()),
     })
@@ -2283,7 +2312,7 @@ def api_hello():
                        and db.verify_student(host, supplied_token))
     profile_correction = db.has_pending_command(host, "update_profile")
     reissue_authorized = (valid_token or not has_token or db.was_logged_out(host))
-    if fresh_login and has_token and not reissue_authorized:
+    if fresh_login and has_token and profile_correction and not reissue_authorized:
         return jsonify({"ok": False, "session_expired": True,
                         "msg": "重新签发登录凭证需要原登录凭证或教师重置"}), 403
     if not fresh_login:
@@ -2291,6 +2320,7 @@ def api_hello():
                 or (existing and (not existing.get("token_hash")
                                   or not db.verify_student(host, supplied_token)))):
             return jsonify({"ok": False, "session_expired": True,
+                            "login_cleared": db.was_logged_out(host),
                             "msg": "登录状态已清除，请重新填写姓名和座位号"}), 403
     client_ip = request.remote_addr or ""
     ex = _student_exam()
@@ -2312,10 +2342,10 @@ def api_hello():
     if not ex:
         if not name or not seat:
             return jsonify({"ok": False, "msg": "请先填写姓名和座位号"}), 403
-        if len(name) > 30:
-            return jsonify({"ok": False, "msg": "姓名过长（最多 30 字）"}), 403
-        if len(seat) > 20:
-            return jsonify({"ok": False, "msg": "座位号过长（最多 20 位）"}), 403
+    if len(name) > 30:
+        return jsonify({"ok": False, "msg": "姓名过长（最多 30 字）"}), 403
+    if len(seat) > 20:
+        return jsonify({"ok": False, "msg": "座位号过长（最多 20 位）"}), 403
     if ex:
         if ex["status"] == "stopped":
             name = (stopped_snapshot.get("name") or "").strip()
@@ -2483,7 +2513,9 @@ def api_poll():
     """轻量心跳，只取状态和命令"""
     host, _stu, err = _student_auth()
     if err:
-        return jsonify({"ok": False, "session_expired": True, "msg": err}), 403
+        return jsonify({"ok": False, "session_expired": True,
+                        "login_cleared": bool(host and db.was_logged_out(host)),
+                        "msg": err}), 403
     try:
         progress = json.loads(request.args.get("progress") or "{}")
     except Exception:
@@ -2598,6 +2630,11 @@ def api_theory_submit():
     answers = d.get("answers") or {}
     if not isinstance(answers, dict):
         return jsonify({"ok": False, "msg": "answers 格式不对"}), 400
+    if len(answers) > 500:
+        return jsonify({"ok": False, "msg": "答案条数超限"}), 400
+    for _k, v in answers.items():
+        if isinstance(v, str) and len(v) > 4096:
+            return jsonify({"ok": False, "msg": "单题答案过长"}), 400
     if not eid:
         return jsonify({"ok": False, "msg": "参数不全"}), 400
 
@@ -2742,6 +2779,9 @@ def qimg_upload():
     ext = os.path.splitext(f.filename)[1].lower()
     if ext not in QIMG_EXT:
         flash("只支持 png / gif / jpg 图片", "err")
+        return redirect(url_for("questions"))
+    if ext in (".png", ".jpg", ".jpeg") and not _valid_image_upload(f):
+        flash("图片文件内容无效", "err")
         return redirect(url_for("questions"))
     safe = "".join(ch for ch in os.path.basename(f.filename)
                    if ch not in r'\/:*?"<>|#?%').replace(" ", "_").strip("._")
@@ -2973,6 +3013,8 @@ def api_commands_ack():
     ids = d.get("ids") or []
     if not isinstance(ids, list):
         return jsonify({"ok": False, "msg": "ids 格式不对"}), 400
+    if len(ids) > 500:
+        return jsonify({"ok": False, "msg": "ids 数量超限"}), 400
     return jsonify({"ok": True, "acked": db.ack_commands(host, ids)})
 
 
@@ -5399,7 +5441,8 @@ def plagiarism_csv(eid):
                                              "公式内容", "内容完全相同", "判定"])
         w.writeheader()
         for r in all_pairs:
-            w.writerow({"学生A": r["a"], "学生B": r["b"],
+            w.writerow({"学生A": plagiarism.csv_safe_value(r["a"]),
+                        "学生B": plagiarism.csv_safe_value(r["b"]),
                         "综合相似度": r["score"], "偏离(σ)": r["z"],
                         "文本": r["text"], "结构": r["struct"],
                         "公式内容": r["formula"],
@@ -6414,7 +6457,8 @@ if __name__ == "__main__":
         import beacon as beacon_mod
         beacon_obj = beacon_mod.Beacon(http_port=a.port, name=a.name,
                                        use_multicast=a.multicast,
-                                       logger=lambda m: print(m, flush=True))
+                                       logger=lambda m: print(m, flush=True),
+                                       instance_id=_get_instance_id())
         beacon_obj.start()
 
     shown = a.lan_ip or "自动探测"

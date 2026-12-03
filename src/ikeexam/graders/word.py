@@ -235,9 +235,18 @@ class WordGrader(BaseGrader):
         return (r.get("score", 0), "符合") if good else (0, "；".join(msgs))
 
     def check_text(self, r):
-        """文本包含 / 不包含"""
-        full = self.doc.element.body.xml
-        text = "\n".join(p.text for p in self.doc.paragraphs)
+        """文本包含 / 不包含（含文本框）"""
+        texts = [p.text for p in self.doc.paragraphs]
+        # 文本框内的文字（document.xml 里 w:txbxContent 下的段落）
+        for txbx in self.doc.element.body.iter(
+                "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}txbxContent"):
+            for p in txbx.iter(
+                    "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}p"):
+                runs = [t.text or "" for t in p.iter(
+                    "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}t")]
+                if runs:
+                    texts.append("".join(runs))
+        text = "\n".join(texts)
         normalized = self._normalize_text(text)
         if "contains" in r:
             keys = r["contains"] if isinstance(r["contains"], list) else [r["contains"]]

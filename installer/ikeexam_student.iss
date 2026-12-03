@@ -11,7 +11,7 @@
 
 #define MyAppName "iKeExam考试中心"
 #define MyUninstallName "UNiKeExam考试中心"
-#define MyAppVersion "2.2.5"
+#define MyAppVersion "2.2.9"
 #define MyAppPublisher "小可"
 #define MyAppURL "https://www.ikee002.top/"
 #define MyAppExeName "pythonw.exe"
@@ -28,9 +28,9 @@ AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
 AppUpdatesURL={#MyAppURL}
-; 默认装到用户目录（无需管理员权限，学生机也能装，且程序数据可写）
+; 程序文件安装到 Program Files，配置与答卷保存在当前用户目录。
 ; 与老师端分开，避免两端安装/卸载时覆盖同一份 runtime。
-DefaultDirName={localappdata}\ikeexam-student
+DefaultDirName={commonpf}\ikeexam-student
 ; 旧版本曾装到 {localappdata}\ikeexam；继续使用独立目录，避免两端互相覆盖 runtime。
 ; 旧共享目录中的已知配置/答卷由 [Files] 以 onlyifdoesntexist 补迁，原目录始终保留。
 UsePreviousAppDir=no
@@ -45,8 +45,7 @@ SolidCompression=yes
 Uninstallable=yes
 CloseApplications=yes
 WizardStyle=modern
-; 学生机可能没有管理员权限，用 lowest；管理员装则自动提权
-PrivilegesRequired=lowest
+PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 ; 显示中文界面
@@ -65,10 +64,12 @@ Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: 
 [Files]
 ; v1 默认装在 {localappdata}\ikeexam。先补迁旧配置和 runtime\ikee_Exam 答卷树，
 ; 仅复制缺失文件，不覆盖现有内容，也不删除旧共享目录。
-Source: "{localappdata}\ikeexam\client\config.json"; DestDir: "{app}\src\ikeexam\client"; Flags: external skipifsourcedoesntexist onlyifdoesntexist
-Source: "{localappdata}\ikeexam\runtime\ikee_Exam\*"; DestDir: "{app}\runtime\ikee_Exam"; Flags: external recursesubdirs createallsubdirs skipifsourcedoesntexist onlyifdoesntexist
-Source: "{localappdata}\ikeexam\client\ikee_Exam\*"; DestDir: "{app}\runtime\ikee_Exam"; Flags: external recursesubdirs createallsubdirs skipifsourcedoesntexist onlyifdoesntexist
-Source: "{localappdata}\ikeexam\ikee_Exam\*"; DestDir: "{app}\runtime\ikee_Exam"; Flags: external recursesubdirs createallsubdirs skipifsourcedoesntexist onlyifdoesntexist
+Source: "{localappdata}\ikeexam\client\config.json"; DestDir: "{localappdata}\ikeexam-student"; Flags: external skipifsourcedoesntexist onlyifdoesntexist
+Source: "{localappdata}\ikeexam\runtime\ikee_Exam\*"; DestDir: "{localappdata}\ikeexam-student\ikee_Exam"; Flags: external recursesubdirs createallsubdirs skipifsourcedoesntexist onlyifdoesntexist
+Source: "{localappdata}\ikeexam\client\ikee_Exam\*"; DestDir: "{localappdata}\ikeexam-student\ikee_Exam"; Flags: external recursesubdirs createallsubdirs skipifsourcedoesntexist onlyifdoesntexist
+Source: "{localappdata}\ikeexam\ikee_Exam\*"; DestDir: "{localappdata}\ikeexam-student\ikee_Exam"; Flags: external recursesubdirs createallsubdirs skipifsourcedoesntexist onlyifdoesntexist
+Source: "{localappdata}\ikeexam-student\src\ikeexam\client\config.json"; DestDir: "{localappdata}\ikeexam-student"; Flags: external skipifsourcedoesntexist onlyifdoesntexist
+Source: "{localappdata}\ikeexam-student\runtime\ikee_Exam\*"; DestDir: "{localappdata}\ikeexam-student\ikee_Exam"; Flags: external recursesubdirs createallsubdirs skipifsourcedoesntexist onlyifdoesntexist
 
 ; Python 嵌入式运行时（build_setup.bat 会下载并解压到 build\runtime）
 Source: "build\runtime\*"; DestDir: "{app}\runtime"; Flags: recursesubdirs ignoreversion createallsubdirs
@@ -78,9 +79,7 @@ Source: "build\src\ikeexam\shared\*"; DestDir: "{app}\src\ikeexam\shared"; Flags
 Source: "build\src\ikeexam\__init__.py"; DestDir: "{app}\src\ikeexam"; Flags: ignoreversion
 
 [Dirs]
-; 默认位于当前用户配置目录，账户自身可写 config、凭据和 ikee_Exam；其他用户只读。
-Name: "{app}"; Permissions: users-readexec
-Name: "{app}\src\ikeexam\client"; Permissions: users-readexec
+; Program Files 由安装程序管理，普通用户无需写入权限。
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}\学生端"; Filename: "{app}\runtime\{#MyAppExeName}"; Parameters: """{app}\src\ikeexam\client\exam_client.py"""; WorkingDir: "{app}\src\ikeexam\client"; IconFilename: "{app}\src\ikeexam\client\app.ico"
@@ -94,6 +93,47 @@ Filename: "{app}\runtime\{#MyAppExeName}"; Parameters: """{app}\src\ikeexam\clie
 [Code]
 var
   DeleteAllLocalData: Boolean;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Script: string;
+  ScriptPath: string;
+  ResultCode: Integer;
+begin
+  Result := '';
+  if not DirExists(ExpandConstant('{app}\runtime')) then
+    Exit;
+  if not WizardSilent and
+     (MsgBox('安装将关闭正在运行的 iKeExam考试中心。请先保存并提交当前答卷。是否继续？',
+             mbConfirmation, MB_YESNO or MB_DEFBUTTON2) <> IDYES) then
+  begin
+    Result := '已取消安装。';
+    Exit;
+  end;
+  Script :=
+    '$ErrorActionPreference=''Stop'';' +
+    '$root=$args[0];' +
+    '$expected=@((Join-Path $root ''runtime\pythonw.exe''),(Join-Path $root ''runtime\python.exe'')) | ForEach-Object { [IO.Path]::GetFullPath($_).ToLowerInvariant() };' +
+    '$all=@(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and ($expected -contains [IO.Path]::GetFullPath($_.ExecutablePath).ToLowerInvariant()) });' +
+    'foreach($p in $all){ $proc=Get-Process -Id $p.ProcessId -ErrorAction SilentlyContinue; if($proc -and $proc.MainWindowHandle -ne 0){ [void]$proc.CloseMainWindow() } };' +
+    'Start-Sleep -Seconds 2;' +
+    'foreach($p in $all){ Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue };' +
+    '$deadline=(Get-Date).AddSeconds(20);' +
+    'do { Start-Sleep -Milliseconds 250; $all=@(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and ($expected -contains [IO.Path]::GetFullPath($_.ExecutablePath).ToLowerInvariant()) }) } while($all.Count -gt 0 -and (Get-Date) -lt $deadline);' +
+    'if($all.Count -gt 0){ exit 1 }; exit 0;';
+  ScriptPath := ExpandConstant('{tmp}\ikeexam-close-runtime.ps1');
+  if not SaveStringToFile(ScriptPath, Script, False) then
+  begin
+    Result := '无法准备安装检查，请重试。';
+    Exit;
+  end;
+  if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+              '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + ScriptPath + '" "' + ExpandConstant('{app}') + '"',
+              ExpandConstant('{tmp}'), SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    Result := '无法检查正在运行的程序，请关闭 iKeExam考试中心 后重试。'
+  else if ResultCode <> 0 then
+    Result := 'iKeExam考试中心 尚未关闭，请先保存并提交当前答卷，然后退出程序再安装。';
+end;
 
 // Inno Setup CloseApplications handles running installed applications.
 // Never execute scripts from the writable application directory.

@@ -25,6 +25,7 @@ sys.path.insert(0, TEACHER_DIR)
 sys.path.insert(0, SRC_DIR)
 
 from ikeexam.shared.security import (MAX_TEACHER_JSON_BYTES, atomic_json,
+                                     installed_data_dir, migrate_file_if_missing,
                                      normalize_origin, open_verified, origin_key,
                                      path_identity, read_limited)
 
@@ -71,7 +72,29 @@ ORANGE = _UI["warning"]
 LINE = _UI["border"]
 FONT = "Microsoft YaHei"
 
-_CONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")
+_TEACHER_DATA_DIR = installed_data_dir("ikeexam-teacher")
+if _TEACHER_DATA_DIR:
+    os.environ.setdefault("EXAM_DATA", _TEACHER_DATA_DIR)
+_LEGACY_CONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")
+_CONFIG = os.path.join(_TEACHER_DATA_DIR or os.path.dirname(_LEGACY_CONFIG),
+                       "config.json")
+_MODULE_DIR = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_PORT = 9000
+
+
+def _icon_path():
+    return os.path.join(_MODULE_DIR, "app.ico")
+
+
+def _set_icon(win):
+    icon = _icon_path()
+    if os.path.isfile(icon):
+        try:
+            win.iconbitmap(icon)
+        except Exception:
+            pass
+
+
 QTYPES = (
     ("single", "单选题"), ("multi", "多选题"), ("judge", "判断题"),
     ("blank", "填空题"), ("code", "程序填空"), ("drag", "拖拽题"),
@@ -99,7 +122,8 @@ OFFICE_NAMES = {"word": "Word", "excel": "Excel", "ppt": "PowerPoint",
 
 
 def load_server():
-    default = "http://127.0.0.1:9000"
+    migrate_file_if_missing(_LEGACY_CONFIG, _CONFIG)
+    default = f"http://127.0.0.1:{DEFAULT_PORT}"
     try:
         with open(_CONFIG, "rb") as fileobj:
             payload = json.loads(read_limited(fileobj, MAX_TEACHER_JSON_BYTES).decode("utf-8"))
@@ -117,6 +141,7 @@ def load_server():
 
 
 def save_server(addr):
+    migrate_file_if_missing(_LEGACY_CONFIG, _CONFIG)
     try:
         server = normalize_origin(addr, allow_plain_http=True)
         payload = {}
@@ -162,9 +187,7 @@ def show_about(parent):
     win.resizable(False, False)
     win.transient(parent)
     win.bind("<Escape>", lambda event: win.destroy())
-    icon = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.ico")
-    if os.path.isfile(icon):
-        win.iconbitmap(icon)
+    _set_icon(win)
 
     body = tk.Frame(win, bg=CARD, padx=24, pady=22)
     body.pack(fill="both", expand=True)
@@ -201,10 +224,7 @@ def show_about(parent):
 
     tk.Button(win, text="关闭", command=win.destroy, font=(FONT, 10),
               padx=22, pady=4, relief="flat", cursor="hand2").pack(pady=(0, 18))
-    win.update_idletasks()
-    x = parent.winfo_rootx() + max(0, (parent.winfo_width() - win.winfo_width()) // 2)
-    y = parent.winfo_rooty() + max(0, (parent.winfo_height() - win.winfo_height()) // 2)
-    win.geometry(f"+{x}+{y}")
+    ui_theme.center_on_parent(win, parent)
     ui_theme.apply_to_tk(win, getattr(parent, "_ui_tokens", _UI))
     win.grab_set()
     return win
@@ -221,9 +241,7 @@ class ChangePasswordDialog:
         self.win.resizable(False, False)
         self.win.transient(parent)
         self.win.bind("<Escape>", lambda event: self.win.destroy())
-        icon = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.ico")
-        if os.path.isfile(icon):
-            self.win.iconbitmap(icon)
+        _set_icon(self.win)
 
         card = tk.Frame(self.win, bg=CARD, padx=28, pady=24)
         card.pack(fill="both", expand=True)
@@ -256,10 +274,7 @@ class ChangePasswordDialog:
         self.entries[0].bind("<Return>", lambda event: self.entries[1].focus())
         self.entries[1].bind("<Return>", lambda event: self.entries[2].focus())
         self.entries[2].bind("<Return>", lambda event: self.submit())
-        self.win.update_idletasks()
-        x = parent.winfo_rootx() + max(0, (parent.winfo_width() - self.win.winfo_width()) // 2)
-        y = parent.winfo_rooty() + max(0, (parent.winfo_height() - self.win.winfo_height()) // 2)
-        self.win.geometry(f"+{x}+{y}")
+        ui_theme.center_on_parent(self.win, parent)
         ui_theme.apply_to_tk(self.win, getattr(parent, "_ui_tokens", _UI))
         self.win.grab_set()
         self.entries[0].focus_set()
@@ -419,12 +434,7 @@ class TeacherApp:
             f"{min(800, self.root.winfo_screenheight() - 80)}")
         self.root.minsize(min(900, self.root.winfo_screenwidth() - 40),
                           min(600, self.root.winfo_screenheight() - 40))
-        icon = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.ico")
-        if os.path.isfile(icon):
-            try:
-                self.root.iconbitmap(icon)
-            except tk.TclError:
-                pass
+        _set_icon(self.root)
         self._configure_style()
         self.root.bind("<F5>", lambda event: self._refresh_current())
         self.root.bind("<Configure>", self._fit_login_card, add="+")
@@ -596,14 +606,14 @@ class TeacherApp:
         env = os.environ.copy()
         try:
             parsed = urlsplit(base)
-            port = parsed.port or 9000
+            port = parsed.port or DEFAULT_PORT
             host = parsed.hostname or "127.0.0.1"
             env["EXAM_HTTP_PORT"] = str(port)
         except Exception:
-            port, host = 9000, "127.0.0.1"
+            port, host = DEFAULT_PORT, "127.0.0.1"
         try:
             process = subprocess.Popen(
-                [interpreter, server_script, "--host", "0.0.0.0",
+                [interpreter, server_script, "--host", host,
                  "--port", str(port), "--lan-ip", host],
                 cwd=os.path.dirname(server_script), env=env,
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -1539,6 +1549,7 @@ class ClassPrompt:
             side="right", padx=(0, 8))
         entry.bind("<Return>", lambda event: self._ok())
         self.top.bind("<Escape>", lambda event: self.top.destroy())
+        ui_theme.center_on_parent(self.top, parent)
         self.top.grab_set()
         parent.wait_window(self.top)
 
@@ -1575,6 +1586,7 @@ class StopPrompt:
         make_button(buttons, "清除登录", lambda: self._choose(True),
                     accent=True).pack(side="right", padx=(8, 0))
         self.top.bind("<Escape>", lambda event: self.top.destroy())
+        ui_theme.center_on_parent(self.top, parent)
         self.top.grab_set()
         parent.wait_window(self.top)
 
@@ -1612,19 +1624,16 @@ class ExamEditor:
         self.top = tk.Toplevel(self.main.root)
         self.top.title("编辑考试" if eid else "新建考试")
         self.top.transient(self.main.root)
-        self.top.geometry(f"{min(1180, self.top.winfo_screenwidth() - 60)}x{min(760, self.top.winfo_screenheight() - 60)}")
-        self.top.minsize(min(1040, self.top.winfo_screenwidth() - 40),
-                         min(680, self.top.winfo_screenheight() - 40))
+        width, height = ui_theme.fit_window(self.top, 1280, 820)
+        self.top.geometry(f"{width}x{height}")
+        self.top.minsize(min(1080, self.top.winfo_screenwidth() - 40),
+                         min(700, self.top.winfo_screenheight() - 40))
         self.top.configure(bg=BG)
-        icon = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.ico")
-        if os.path.isfile(icon):
-            try:
-                self.top.iconbitmap(icon)
-            except tk.TclError:
-                pass
+        _set_icon(self.top)
         self.top.protocol("WM_DELETE_WINDOW", self._close)
         self._build()
         ui_theme.apply_to_tk(self.top, getattr(self.app, "ui_tokens", None))
+        ui_theme.center_on_parent(self.top, self.main.root)
         self.top.bind("<Control-s>", lambda event: self._save_active())
         self.top.bind("<Escape>", lambda event: self._close())
         if eid is not None:
@@ -2716,25 +2725,49 @@ class ExamEditor:
     def _import_student_ips(self):
         if self.locked:
             return
-        existing = {line.strip() for line in
-                    self.roster_text.get("1.0", "end").splitlines() if line.strip()}
-        added = 0
-        for student in self.main.data.get("students") or []:
-            ip = str(student.get("ip") or "").strip()
-            if not ip:
-                continue
-            name = str(student.get("name") or "IP学生").strip()
-            seat = str(student.get("seat") or "").strip()
-            line = ",".join(part for part in (name, seat, ip) if part)
-            if line not in existing:
-                self.roster_text.insert("end", ("\n" if existing else "") + line)
-                existing.add(line)
+        ip_pattern = re.compile(
+            r"^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$")
+
+        def work():
+            # 现拉一次学生机列表：主窗口的缓存可能还是开考前的老数据
+            result = self.api.dashboard_students()
+            if not result.get("ok"):
+                return result
+            students = [s for s in result.get("students") or []
+                        if s.get("online")]
+            return {"ok": True, "students": students}
+
+        def success(result):
+            if not result.get("ok"):
+                self.main.show_failure(result, "获取在线学生失败")
+                return
+            roster = self.roster_text.get("1.0", "end")
+            existing_ips = set()
+            for line in roster.splitlines():
+                for part in re.split(r"[,，\s|]+", line.strip()):
+                    if ip_pattern.match(part):
+                        existing_ips.add(part)
+            added = 0
+            first = not roster.strip()
+            for student in result.get("students") or []:
+                ip = str(student.get("ip") or "").strip()
+                if not ip or ip in existing_ips:
+                    continue
+                existing_ips.add(ip)
+                name = str(student.get("name") or "").strip() or "IP学生"
+                seat = str(student.get("seat") or "").strip()
+                line = ",".join(part for part in (name, seat, ip) if part)
+                self.roster_text.insert("end", ("" if first else "\n") + line)
+                first = False
                 added += 1
-        self._update_roster_count()
-        self._note_dirty()
-        self.footer_tip.configure(
-            text=f"已从在线学生导入 {added} 个 IP，保存考试后生效",
-            foreground=GREEN if added else GRAY)
+            self._update_roster_count()
+            self._note_dirty()
+            self.footer_tip.configure(
+                text=f"已从在线学生导入 {added} 个 IP，保存考试后生效",
+                foreground=GREEN if added else GRAY)
+
+        self.main.task(work, success, controls=self.controls,
+                       busy_text="正在获取在线学生…")
 
     def _update_roster_count(self):
         rows = [line for line in self.roster_text.get("1.0", "end").splitlines()
@@ -3246,17 +3279,14 @@ class QuestionEditor:
         self.top = tk.Toplevel(self.main.root)
         self.top.title("编辑理论题" if question else "新增理论题")
         self.top.transient(self.main.root)
-        self.top.geometry("900x680")
-        self.top.minsize(840, 620)
+        width, height = ui_theme.fit_window(self.top, 1080, 760)
+        self.top.geometry(f"{width}x{height}")
+        self.top.minsize(860, 640)
         self.top.configure(bg=BG)
-        icon = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.ico")
-        if os.path.isfile(icon):
-            try:
-                self.top.iconbitmap(icon)
-            except tk.TclError:
-                pass
+        _set_icon(self.top)
         self.top.protocol("WM_DELETE_WINDOW", self._close)
         self._build()
+        ui_theme.center_on_parent(self.top, self.main.root)
         if question:
             self._populate(question)
 
@@ -3652,11 +3682,13 @@ class PracticeEditor:
         self.top = tk.Toplevel(self.main.root)
         self.top.title("编辑实操题" if task else "新增实操题")
         self.top.transient(self.main.root)
-        self.top.geometry("900x680")
-        self.top.minsize(760, 600)
+        width, height = ui_theme.fit_window(self.top, 1080, 760)
+        self.top.geometry(f"{width}x{height}")
+        self.top.minsize(780, 620)
         self.top.configure(bg=BG)
         self.top.protocol("WM_DELETE_WINDOW", self._close)
         self._build()
+        ui_theme.center_on_parent(self.top, self.main.root)
         if task:
             self._populate(task)
 
@@ -3823,6 +3855,7 @@ class StudentEditPrompt:
         make_button(buttons, "保存", self._ok, accent=True).pack(side="right", padx=(0, 8))
         self.name_entry.focus_set()
         self.top.bind("<Escape>", lambda event: self.top.destroy())
+        ui_theme.center_on_parent(self.top, parent)
         parent.wait_window(self.top)
 
     def _ok(self):
@@ -4042,33 +4075,37 @@ class ScoresWindow:
         self.top = tk.Toplevel(main.root)
         self.top.title(f"考试成绩 · {exam.get('title', '')}")
         self.top.transient(main.root)
-        self.top.geometry("900x580")
-        self.top.minsize(820, 540)
+        width, height = ui_theme.fit_window(self.top, 1220, 720)
+        self.top.geometry(f"{width}x{height}")
+        self.top.minsize(980, 600)
         self.top.configure(bg=BG)
         self.top.protocol("WM_DELETE_WINDOW", self._close)
         self._build()
+        ui_theme.center_on_parent(self.top, main.root)
         self._load()
 
     def _build(self):
-        outer = ttk.Frame(self.top, padding=10)
+        outer = ttk.Frame(self.top, padding=12)
         outer.pack(fill="both", expand=True)
         outer.columnconfigure(0, weight=1)
         outer.rowconfigure(2, weight=1)
         title = ttk.Frame(outer)
         title.grid(row=0, column=0, sticky="ew")
-        ttk.Label(title, text=self.exam.get("title") or "考试成绩",
-                  style="Plaque.TLabel").pack(side="left")
+        ttk.Label(title, text="考试成绩", style="Plaque.TLabel").pack(side="left")
+        ttk.Label(title, text=self.exam.get("title") or "—",
+                  style="Subtitle.TLabel").pack(side="left", padx=10)
         self.tip = ttk.Label(title, text="正在加载成绩…", style="Muted.TLabel")
         self.tip.pack(side="right")
-        self.summary = ttk.Label(outer, text="", style="Muted.TLabel")
-        self.summary.grid(row=1, column=0, sticky="w", pady=6)
+        self.summary = ttk.Label(outer, text="", style="Muted.TLabel",
+                                 wraplength=1100, justify="left")
+        self.summary.grid(row=1, column=0, sticky="ew", pady=6)
         holder, self.tree = make_tree(
             outer, ("seat", "name", "host", "ip", "theory", "practice",
                    "total", "submitted", "online", "filename"),
             ("座位", "姓名", "机器标识", "IP", "理论", "实操", "总分",
              "交卷", "在线", "答卷文件"),
-            (50, 70, 125, 90, 62, 62, 62, 52, 48, 190),
-            stretch="filename", height=13)
+            (56, 84, 170, 118, 66, 66, 66, 56, 52, 220),
+            stretch="filename", height=14)
         holder.grid(row=2, column=0, sticky="nsew")
         bar = ttk.Frame(outer)
         bar.grid(row=3, column=0, sticky="ew", pady=(8, 0))

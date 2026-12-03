@@ -404,15 +404,16 @@ def test_expired_session_stops_heartbeat_and_notifies_ui():
     client._stop = stopped
     client.state = {}
     client.api = SimpleNamespace(poll=lambda progress: {
-        "ok": False, "session_expired": True, "msg": "登录状态已清除"})
+        "ok": False, "session_expired": True, "login_cleared": True,
+        "msg": "登录状态已清除"})
     client.progress_snapshot = lambda: {}
-    client.on_session_expired = lambda message: notices.append(message)
+    client.on_session_expired = lambda message, cleared: notices.append((message, cleared))
 
     client.heartbeat_loop(interval=0)
 
     assert stopped.is_set()
     assert client.state["session_expired"] is True
-    assert notices == ["登录状态已清除"]
+    assert notices == [("登录状态已清除", True)]
 
 
 def test_http_error_preserves_session_expired():
@@ -424,10 +425,11 @@ def test_http_error_preserves_session_expired():
     api._request_lock = threading.RLock()
     error = urllib.error.HTTPError(
         "http://127.0.0.1:9000/api/poll", 403, "Forbidden", {},
-        io.BytesIO(b'{"ok":false,"session_expired":true,"msg":"login cleared"}'))
+        io.BytesIO(b'{"ok":false,"session_expired":true,"login_cleared":true,"msg":"login cleared"}'))
     with patch("exam_client.urllib.request.urlopen", side_effect=error):
         result = api._get("/api/poll")
-    assert result == {"ok": False, "session_expired": True, "msg": "login cleared"}
+    assert result == {"ok": False, "session_expired": True,
+                      "login_cleared": True, "msg": "login cleared"}
 
 
 def test_start_clears_stop_after_previous_login_cleanup():
@@ -450,6 +452,62 @@ def test_start_clears_stop_after_previous_login_cleanup():
 
     assert client.start() is True
     assert not stopped.is_set()
+
+
+def test_teacher_login_clear_returns_to_blank_login_without_dialog():
+    app = object.__new__(App)
+    app.client = SimpleNamespace(generation=2)
+    app.cfg = SimpleNamespace(token="old-token")
+    app.uiq = queue.Queue()
+    calls = []
+    app._current_page = lambda: "exam"
+    app._clear_login_state = lambda flush=True: calls.append(("clear", flush)) or True
+    app.swap = lambda builder: calls.append(("page", builder))
+
+    with patch("gui.messagebox.showinfo") as info, patch("gui.messagebox.showerror") as error:
+        app.on_session_expired("登录状态已清除", True)
+        scheduled = app.uiq.get_nowait()
+        scheduled()
+
+    assert calls[0] == ("clear", False)
+    assert calls[1][0] == "page" and calls[1][1].__func__ is App.build_login
+    assert len(calls) == 2
+    info.assert_not_called()
+    error.assert_not_called()
+
+
+def test_invalid_session_still_shows_error_after_returning_to_login():
+    app = object.__new__(App)
+    app.client = SimpleNamespace(generation=2)
+    app.cfg = SimpleNamespace(token="bad-token")
+    app._current_page = lambda: "exam"
+    app._clear_login_state = lambda flush=True: True
+    app.swap = lambda builder: None
+
+    with patch("gui.messagebox.showerror") as error:
+        app._show_session_expired("机器凭证无效", generation=2,
+                                  token="bad-token", login_cleared=False)
+
+    error.assert_called_once_with("登录已失效", "机器凭证无效")
+
+
+def test_login_failure_returns_to_login_with_server_message():
+    app = object.__new__(App)
+    app.client = SimpleNamespace(generation=2)
+    app.cfg = SimpleNamespace(token="", name="下一位", seat="02")
+    calls = []
+    app._current_page = lambda: "connecting"
+    app._clear_login_state = lambda flush=True: True
+    app.swap = lambda builder: calls.append(("page", builder))
+    app.login_tip = SimpleNamespace(config=lambda **kwargs: calls.append(("tip", kwargs)))
+
+    app._show_login_failure("姓名和座位号不在名单中", 2, "", "下一位", "02")
+
+    assert calls[0][0] == "page" and calls[0][1].__func__ is App.build_login
+    assert calls[1] == ("tip", {"text": "姓名和座位号不在名单中", "fg": gui.RED})
+    app._show_login_failure("旧错误", 1, "old-token")
+    app._show_login_failure("空登录迟到错误", 2, "", "", "")
+    assert len(calls) == 2
 
 
 def test_stale_session_expiry_does_not_clear_next_login():
@@ -580,6 +638,60 @@ def test_drawing_submit_exports_and_avoids_stale_final_marker():
     assert "final:12" not in outbox.records
 
 
+def test_heartbeat_refetches_exam_when_exam_id_changes():
+    polls = 0
+    hellos = []
+    client = object.__new__(ExamClient)
+    client._stop = threading.Event()
+    client.state = {"phase": "idle", "exam": None}
+    client.conn = {"online": True, "fails": 0, "attempt": 0}
+    client.on_state = None
+
+    def poll(progress):
+        nonlocal polls
+        polls += 1
+        if polls >= 2:
+            client._stop.set()
+        return {"ok": True, "phase": "theory", "exam_id": 7, "commands": [],
+                "theory_answered": 0, "theory_total": 0}
+
+    client.api = SimpleNamespace(poll=poll)
+    client.progress_snapshot = lambda: {}
+    client._handle_commands = lambda commands: None
+    client._refresh_identity = lambda: False
+    client._bind_api = lambda: None
+    client._on_phase_change = lambda phase: None
+    client._log = lambda *args: None
+
+    def hello():
+        hellos.append(1)
+        return {"ok": True, "phase": "theory",
+                "exam": {"id": 7, "title": "测试"},
+                "tasks": [], "typing": None, "drawing": None}
+    client._hello = hello
+
+    def accept_hello(h):
+        client.state["exam"] = h.get("exam")
+        return True
+    client._accept_hello = accept_hello
+
+    client.heartbeat_loop(interval=0)
+
+    assert client.state["exam"] == {"id": 7, "title": "测试"}
+    assert client.state["exam_id"] == 7
+    assert len(hellos) == 1
+
+
+def test_current_exam_id_falls_back_to_heartbeat_exam_id():
+    app = object.__new__(App)
+    app.client = SimpleNamespace(state={"exam": None, "exam_id": 9})
+    assert app._current_exam_id() == 9
+    app.client.state["exam"] = {"id": 10}
+    assert app._current_exam_id() == 9
+    app.client.state["exam_id"] = None
+    assert app._current_exam_id() == 10
+
+
 if __name__ == "__main__":
     test_auto_next()
     test_horizontal_drag()
@@ -591,6 +703,9 @@ if __name__ == "__main__":
     test_expired_session_stops_heartbeat_and_notifies_ui()
     test_http_error_preserves_session_expired()
     test_start_clears_stop_after_previous_login_cleanup()
+    test_teacher_login_clear_returns_to_blank_login_without_dialog()
+    test_invalid_session_still_shows_error_after_returning_to_login()
+    test_login_failure_returns_to_login_with_server_message()
     test_stale_session_expiry_does_not_clear_next_login()
     test_submit_confirmation_respects_require_complete()
     test_whack_mole_adapts_to_window()
@@ -600,4 +715,6 @@ if __name__ == "__main__":
     test_content_navigation_does_not_duplicate_submit()
     test_drawing_save_uses_current_exam_id()
     test_drawing_submit_exports_and_avoids_stale_final_marker()
+    test_heartbeat_refetches_exam_when_exam_id_changes()
+    test_current_exam_id_falls_back_to_heartbeat_exam_id()
     print("[OK] 学生端交互、题型进度、交卷规则与画板保存提交正常")

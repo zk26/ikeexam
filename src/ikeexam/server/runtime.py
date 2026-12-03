@@ -34,12 +34,14 @@ def _bundle_dir():
 
 
 def _data_dir():
-    """可写数据目录：EXE 模式 = exe 所在目录；源码模式 = 项目根目录"""
+    """源码保留项目目录；安装版使用当前用户可写目录。"""
     env = os.environ.get("EXAM_DATA", "").strip()
     if env:
         return os.path.abspath(env)
-    if FROZEN:
-        return os.path.dirname(os.path.abspath(sys.executable))
+    executable = os.path.abspath(sys.executable).lower()
+    if FROZEN or "\\program files" in executable or "\\program files (x86)" in executable:
+        base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+        return os.path.join(base, "ikeexam-teacher")
     return _bundle_dir()
 
 

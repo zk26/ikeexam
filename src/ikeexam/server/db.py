@@ -180,6 +180,47 @@ def conn():
     return _global_conn
 
 
+class _ReadConn:
+    """
+    独立只读连接：长查询（成绩导出/全表聚合）不走全局锁，
+    避免阻塞心跳/提交。每次 execute 在连接内取完行再返回。
+    """
+    __slots__ = ("_c",)
+
+    def __init__(self):
+        self._c = sqlite3.connect(DB_PATH, timeout=10,
+                                  check_same_thread=False)
+        self._c.row_factory = sqlite3.Row
+        self._c.execute("PRAGMA busy_timeout=5000")
+
+    def execute(self, sql, params=()):
+        cur = self._c.execute(sql, params)
+        try:
+            # 转成 dict：sqlite3.Row 在连接关闭后可能失效
+            rows = [dict(r) for r in cur.fetchall()]
+        except Exception:
+            rows = []
+        lastrowid = cur.lastrowid
+        rowcount = cur.rowcount
+        desc = cur.description
+        try:
+            cur.close()
+        except Exception:
+            pass
+        return _Result(rows, lastrowid, rowcount, desc)
+
+    def close(self):
+        try:
+            self._c.close()
+        except Exception:
+            pass
+
+
+def read_conn():
+    """创建独立只读连接（调用方负责 close）"""
+    return _ReadConn()
+
+
 @contextmanager
 def _transaction():
     c = conn()
@@ -1787,11 +1828,14 @@ def submission_of_task(exam_id, hostname, task_id, participant_id=None):
     return dict(r) if r else None
 
 
-def list_submissions(exam_id):
-    c = conn()
+def list_submissions(exam_id, c=None):
+    own = c is None
+    if own:
+        c = conn()
     rows = c.execute("""SELECT * FROM submissions WHERE exam_id=?
                         ORDER BY hostname""", (exam_id,)).fetchall()
-    c.close()
+    if own:
+        c.close()
     return [dict(r) for r in rows]
 
 
@@ -4030,28 +4074,28 @@ def practice_full_of(exam_id):
 
 def full_report(exam_id):
     """按本场参与者合并理论与实操成绩；老数据 participant_id=0 单独回退。"""
-    subs = list_submissions(exam_id)
-    subs_by_pid = {}
-    legacy_by_host = {}
-    for s in subs:
-        pid = int(s.get("participant_id") or 0)
-        if pid:
-            subs_by_pid.setdefault(pid, []).append(s)
-        else:
-            legacy_by_host.setdefault(s["hostname"], []).append(s)
-    tf = exam_theory_full(exam_id)
-    stu_now = {s["hostname"]: s for s in list_students()}
-    # 一次取出本场理论成绩，避免 full_report 为每位参与者各查一次。
-    theory_totals = {}
-    c = conn()
+    rc = read_conn()
     try:
-        theory_rows = c.execute("""SELECT a.hostname, a.participant_id, a.got
+        subs = list_submissions(exam_id, c=rc)
+        subs_by_pid = {}
+        legacy_by_host = {}
+        for s in subs:
+            pid = int(s.get("participant_id") or 0)
+            if pid:
+                subs_by_pid.setdefault(pid, []).append(s)
+            else:
+                legacy_by_host.setdefault(s["hostname"], []).append(s)
+        tf = exam_theory_full(exam_id)
+        stu_now = {s["hostname"]: s for s in list_students()}
+        # 一次取出本场理论成绩，避免 full_report 为每位参与者各查一次。
+        theory_totals = {}
+        theory_rows = rc.execute("""SELECT a.hostname, a.participant_id, a.got
                                    FROM theory_answers a
                                    JOIN exam_questions eq
                                      ON eq.exam_id=a.exam_id AND eq.question_id=a.question_id
-                                   WHERE a.exam_id=?""", (exam_id,)).fetchall()
+                                   WHERE a.exam_id=?""", (exam_id,))
     finally:
-        c.close()
+        rc.close()
     for r in theory_rows:
         host = r["hostname"]
         pid = int(r["participant_id"] or 0)
@@ -4081,20 +4125,23 @@ def full_report(exam_id):
                        "name": nm, "seat": (p["seat"] or "").strip(),
                        "ip": (p["ip"] or "").strip()})
 
-    c = conn()
-    evidence_pids = set()
-    evidence_hosts = set()
-    required_task_ids = {r["practice_id"] for r in c.execute(
-        "SELECT practice_id FROM exam_practice WHERE exam_id=?", (exam_id,))}
-    for t in ("theory_answers", "typing_results", "drawing_submissions"):
-        try:
-            for r in c.execute(f"SELECT DISTINCT hostname, participant_id FROM {t} "
-                               f"WHERE exam_id=?", (exam_id,)):
-                evidence_hosts.add(r["hostname"])
-                if r["participant_id"]:
-                    evidence_pids.add(r["participant_id"])
-        except Exception:
-            pass
+    rc2 = read_conn()
+    try:
+        evidence_pids = set()
+        evidence_hosts = set()
+        required_task_ids = {r["practice_id"] for r in rc2.execute(
+            "SELECT practice_id FROM exam_practice WHERE exam_id=?", (exam_id,))}
+        for t in ("theory_answers", "typing_results", "drawing_submissions"):
+            try:
+                for r in rc2.execute(f"SELECT DISTINCT hostname, participant_id FROM {t} "
+                                     f"WHERE exam_id=?", (exam_id,)):
+                    evidence_hosts.add(r["hostname"])
+                    if r["participant_id"]:
+                        evidence_pids.add(r["participant_id"])
+            except Exception:
+                pass
+    finally:
+        rc2.close()
     for pid in evidence_pids:
         if any(p["participant_id"] == pid for p in people):
             continue
@@ -4104,16 +4151,15 @@ def full_report(exam_id):
                            "name": (r["name"] or "").strip(),
                            "seat": (r["seat"] or "").strip(),
                            "ip": (r["ip"] or "").strip()})
-    c.close()
 
     known_hosts = {p["hostname"] for p in people}
     legacy_theory_hosts = set()
     legacy_people = []
-    c = conn()
+    rc3 = read_conn()
     try:
-        for r in c.execute("""SELECT hostname, COUNT(*) AS n FROM theory_answers
+        for r in rc3.execute("""SELECT hostname, COUNT(*) AS n FROM theory_answers
                               WHERE exam_id=? AND participant_id=0
-                              GROUP BY hostname""", (exam_id,)).fetchall():
+                              GROUP BY hostname""", (exam_id,)):
             legacy_theory_hosts.add(r["hostname"])
             if named_counts.get(r["hostname"], 0) > 1:
                 legacy_people.append({"participant_id": 0, "hostname": r["hostname"],
@@ -4121,7 +4167,8 @@ def full_report(exam_id):
                                       "ip": (stu_now.get(r["hostname"], {}).get("ip") or "")})
     except Exception:
         pass
-    c.close()
+    finally:
+        rc3.close()
     people = legacy_people + people
     known_hosts = {p["hostname"] for p in people}
     for h, st in stu_now.items():

@@ -490,6 +490,11 @@ class AutoSaveMixin:
             self.on_next()
 
     def _set_save_dot(self, state):
+        try:
+            if not self.save_dot.winfo_exists():
+                return
+        except Exception:
+            return
         d = {"dirty": ("● 未保存", "#c2410c"),
              "saving": ("● 保存中…", GRAY),
              "saved": ("● 已保存", GREEN),
@@ -674,7 +679,11 @@ class DrawingPanel(tk.Frame, AutoSaveMixin):
                 self.comp_btns.append(b)
 
     def _set_status(self, msg):
-        self.status.config(text=msg)
+        try:
+            if self.status.winfo_exists():
+                self.status.config(text=msg)
+        except Exception:
+            pass
 
     def _set_tool(self, key):
         self.tool = key

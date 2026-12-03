@@ -19,10 +19,10 @@ import sys
 import time
 import urllib.request
 
-from ikeexam.shared.security import MAX_JSON_BYTES, normalize_origin, origin_key, read_limited
+from ikeexam.shared.security import (BEACON_PORT, MAX_JSON_BYTES,
+                                     normalize_origin, origin_key, read_limited)
 
 # 与服务端 beacon.py 保持一致
-BEACON_PORT = 39100
 MAGIC = "EXAM-SERVER-V1"
 
 
@@ -183,8 +183,12 @@ def probe(timeout=2.0, port=BEACON_PORT, tries=2):
     return list(found.values())
 
 
-def try_url(url, timeout=2):
-    """某个 http 地址是不是活的考试服务器"""
+def try_url(url, timeout=2, expected_iid=""):
+    """
+    某个 http 地址是不是活的考试服务器。
+    expected_iid：beacon 广播里带的实例标识；提供时会验证与 HTTP 响应一致，
+    防止有人只伪造 UDP 广播不伪造 HTTP 服务。
+    """
     if not url:
         return False
     try:
@@ -193,7 +197,12 @@ def try_url(url, timeout=2):
         with urllib.request.urlopen(req, timeout=timeout) as r:
             raw = read_limited(r, MAX_JSON_BYTES)
             d = json.loads(raw.decode("utf-8"))
-        return bool(d.get("ok")) and d.get("service") == "exam"
+        if not (d.get("ok") and d.get("service") == "exam"):
+            return False
+        # beacon 防伪：HTTP 响应的 instance_id 必须与广播一致
+        if expected_iid and d.get("instance_id") != expected_iid:
+            return False
+        return True
     except Exception:
         return False
 
@@ -203,7 +212,8 @@ def save_cache(url):
     try:
         with open(CACHE_FILE, "w", encoding="utf-8") as f:
             f.write(url)
-    except Exception:
+        os.chmod(CACHE_FILE, 0o600)
+    except OSError:
         pass
 
 
@@ -285,7 +295,9 @@ def find_server(timeout=8, on_status=None, port=BEACON_PORT, fallback=None,
     for info in listen_once(timeout=min(3.0, timeout * 0.4), port=port):
         heard.append(info)
         for url in _candidates(info):
-            if (approved(url) or allow_discovered) and try_url(url, timeout=2):
+            if ((approved(url) or allow_discovered)
+                    and try_url(url, timeout=2,
+                                expected_iid=info.get("iid", ""))):
                 say(f"✅ 找到 {url}")
                 if info.get("name"):
                     say(f"   服务器名：{info['name']}")
@@ -296,7 +308,9 @@ def find_server(timeout=8, on_status=None, port=BEACON_PORT, fallback=None,
     for info in probe(timeout=min(4.0, timeout * 0.6), port=port):
         heard.append(info)
         for url in _candidates(info):
-            if (approved(url) or allow_discovered) and try_url(url, timeout=2):
+            if ((approved(url) or allow_discovered)
+                    and try_url(url, timeout=2,
+                                expected_iid=info.get("iid", ""))):
                 say(f"✅ 找到 {url}")
                 return url
 

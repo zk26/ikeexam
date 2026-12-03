@@ -3,6 +3,7 @@
 学生机上的防作弊第一道防线
 """
 import platform
+import re
 import subprocess
 import time
 
@@ -64,6 +65,9 @@ def kill_processes(names=None, logger=None):
         if IS_WIN:
             for n in want:
                 if n in WHITELIST:
+                    continue
+                # 防参数注入：进程名只允许字母数字、点和下划线
+                if not re.fullmatch(r"[\w.]+\.exe", n, re.IGNORECASE):
                     continue
                 try:
                     r = subprocess.run(
@@ -137,11 +141,13 @@ def clear_clipboard():
         return False, "非 Windows 系统"
     try:
         import ctypes
-        if ctypes.windll.user32.OpenClipboard(None):
+        if not ctypes.windll.user32.OpenClipboard(None):
+            return False, "打开剪贴板失败"
+        try:
             ctypes.windll.user32.EmptyClipboard()
+        finally:
             ctypes.windll.user32.CloseClipboard()
-            return True, "已清空剪贴板"
-        return False, "打开剪贴板失败"
+        return True, "已清空剪贴板"
     except Exception as e:
         return False, str(e)
 

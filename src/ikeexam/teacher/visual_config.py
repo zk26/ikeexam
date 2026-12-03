@@ -553,7 +553,7 @@ class TypingConfigEditor(ScrollableFrame):
                 elif isinstance(widget, KeyPicker):
                     widget.set(value)
                 else:
-                    var.set(str(value or ""))
+                    var.set(str(value if value is not None else ""))
             self._toggle_body(key)
         self._loading = False
         self._bind_wheel()
@@ -567,6 +567,8 @@ class TypingConfigEditor(ScrollableFrame):
             for field, widget, var in self.fields[key]:
                 raw = widget.get("1.0", "end").strip() if var is None else var.get().strip()
                 if field["kind"] == "number":
+                    if not raw:
+                        raw = str(self.DEFAULTS.get(key, {}).get(field["key"], 0))
                     try:
                         value = int(float(raw))
                     except ValueError:

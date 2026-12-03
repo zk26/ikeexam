@@ -98,7 +98,9 @@ class ReviewWindow:
         self.top = tk.Toplevel(main.root)
         self.top.title(f"试卷评讲 · {exam.get('title', '')}")
         self.top.transient(main.root)
-        self.top.geometry(f"1200x{min(780, self.top.winfo_screenheight() - 60)}")
+        width, height = ui_theme.fit_window(
+            self.top, 1240, min(800, self.top.winfo_screenheight() - 60))
+        self.top.geometry(f"{width}x{height}")
         self.top.minsize(min(1000, self.top.winfo_screenwidth() - 40),
                          min(660, self.top.winfo_screenheight() - 40))
         self.top.configure(bg=BG)
@@ -106,6 +108,7 @@ class ReviewWindow:
         self.top.protocol("WM_DELETE_WINDOW", self._close)
         self._build()
         ui_theme.apply_to_tk(self.top, getattr(main.app, "ui_tokens", _UI))
+        ui_theme.center_on_parent(self.top, main.root)
         self._load()
 
     def _build(self):
@@ -215,7 +218,10 @@ class ReviewWindow:
             return
 
         def success(result):
-            if not self.top.winfo_exists():
+            try:
+                if not self.top.winfo_exists():
+                    return
+            except tk.TclError:
                 return
             if result.get("ok"):
                 self._populate(result)
@@ -433,6 +439,7 @@ class ReviewWindow:
         else:
             ttk.Label(win, text="原图不存在或无法读取。").pack(padx=24, pady=24)
         ttk.Button(win, text="关闭", command=win.destroy).pack(pady=(0, 14))
+        ui_theme.center_on_parent(win, self.top)
 
     def _close(self):
         if self.app.busy:
@@ -514,7 +521,9 @@ class ChartsWindow:
         self.top = tk.Toplevel(main.root)
         self.top.title(f"成绩图表 · {exam.get('title', '')}")
         self.top.transient(main.root)
-        self.top.geometry(f"1200x{min(780, self.top.winfo_screenheight() - 60)}")
+        width, height = ui_theme.fit_window(
+            self.top, 1240, min(800, self.top.winfo_screenheight() - 60))
+        self.top.geometry(f"{width}x{height}")
         self.top.minsize(min(1000, self.top.winfo_screenwidth() - 40),
                          min(660, self.top.winfo_screenheight() - 40))
         self.top.configure(bg=BG)
@@ -522,6 +531,7 @@ class ChartsWindow:
         self.top.protocol("WM_DELETE_WINDOW", self._close)
         self._build()
         ui_theme.apply_to_tk(self.top, getattr(main.app, "ui_tokens", _UI))
+        ui_theme.center_on_parent(self.top, main.root)
         self._load()
         self._schedule_refresh()
 
@@ -557,7 +567,10 @@ class ChartsWindow:
             return
 
         def success(result):
-            if not self.top.winfo_exists():
+            try:
+                if not self.top.winfo_exists():
+                    return
+            except tk.TclError:
                 return
             if result.get("ok"):
                 self._populate(result)
@@ -641,7 +654,10 @@ class ChartsWindow:
 
     def _schedule_refresh(self):
         def tick():
-            if not self.top.winfo_exists():
+            try:
+                if not self.top.winfo_exists():
+                    return
+            except tk.TclError:
                 return
             if self.auto_var.get() and not self.app.busy:
                 self._load()

@@ -167,6 +167,7 @@ def parse_excel(path):
                 score = float(raw_score) if raw_score not in (None, "") else 2.0
             except (TypeError, ValueError):
                 score = 2.0
+                skipped.append((r, f"分值「{raw_score}」解析失败，已用默认 2.0"))
 
             category = str(value(vals, answer_idx + 2) or "").strip()
 

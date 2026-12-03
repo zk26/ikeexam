@@ -116,6 +116,25 @@ def center_window(win, width, height, offset_y=0.5):
     win.geometry(f"{width}x{height}+{x}+{y}")
 
 
+def fit_window(win, width, height, margin=60):
+    """按屏幕尺寸收缩窗口，小屏上开窗也不会超出屏幕。"""
+    return (max(360, min(width, win.winfo_screenwidth() - margin)),
+            max(280, min(height, win.winfo_screenheight() - margin)))
+
+
+def center_on_parent(win, parent=None):
+    """把窗口居中到父窗口；父窗口不可用时退回屏幕居中。"""
+    win.update_idletasks()
+    width, height = win.winfo_width(), win.winfo_height()
+    if parent is not None and parent.winfo_exists():
+        x = parent.winfo_rootx() + max(0, (parent.winfo_width() - width) // 2)
+        y = parent.winfo_rooty() + max(0, (parent.winfo_height() - height) // 2)
+    else:
+        x = max(0, (win.winfo_screenwidth() - width) // 2)
+        y = max(0, (win.winfo_screenheight() - height) // 2)
+    win.geometry(f"+{x}+{y}")
+
+
 def maximize_window(win):
     try:
         win.state("zoomed")
@@ -307,9 +326,9 @@ def apply_theme(root, mode="light", base_size=10):
               darkcolor=[("focus", tokens["primary"])],
               fieldbackground=[("disabled", tokens["disabled_bg"]),
                                ("readonly", tokens["surface_alt"]),
-                               ("selected", "#2563eb")],
+                               ("selected", tokens["primary"])],
               foreground=[("disabled", tokens["disabled_fg"]),
-                          ("selected", "#ffffff")])
+                          ("selected", tokens["text_on_accent"])])
     style.configure("Invalid.TEntry", fieldbackground=tokens["surface"],
                     bordercolor=tokens["danger"], lightcolor=tokens["danger"],
                     darkcolor=tokens["danger"], padding=(10, 8))
@@ -319,8 +338,8 @@ def apply_theme(root, mode="light", base_size=10):
                     borderwidth=2, relief="solid",
                     arrowcolor=tokens["arrow"], arrowsize=13, padding=(10, 8))
     style.map("TSpinbox", bordercolor=[("focus", tokens["primary"])],
-              fieldbackground=[("selected", "#2563eb")],
-              foreground=[("selected", "#ffffff")],
+              fieldbackground=[("selected", tokens["primary"])],
+              foreground=[("selected", tokens["text_on_accent"])],
               arrowcolor=[("active", tokens["primary"]),
                           ("disabled", tokens["disabled_fg"])])
     style.configure("TCombobox", fieldbackground=tokens["surface"],
@@ -331,8 +350,8 @@ def apply_theme(root, mode="light", base_size=10):
     style.map("TCombobox", bordercolor=[("focus", tokens["primary"])],
               fieldbackground=[("readonly", tokens["surface"]),
                                ("disabled", tokens["disabled_bg"]),
-                               ("selected", "#2563eb")],
-              foreground=[("selected", "#ffffff")],
+                               ("selected", tokens["primary"])],
+              foreground=[("selected", tokens["text_on_accent"])],
               arrowcolor=[("active", tokens["primary"])])
 
     style.configure("TNotebook", background=tokens["bg"], bordercolor=tokens["border"],
@@ -538,8 +557,8 @@ def apply_to_tk(root, tokens=None):
             elif cls in ("Entry", "Spinbox"):
                 safe(child, bg=tokens["surface"], fg=tokens["text"],
                      insertbackground=tokens["text"],
-                     selectbackground="#2563eb",
-                     selectforeground="#ffffff",
+                     selectbackground=tokens["primary"],
+                     selectforeground=tokens["text_on_accent"],
                      highlightthickness=0, highlightbackground=tokens["border"],
                      highlightcolor=tokens["primary"], relief="solid", bd=2,
                      font=fonts["body"])
@@ -552,13 +571,13 @@ def apply_to_tk(root, tokens=None):
                                   tokens["bg"], tokens["surface_alt"]):
                     safe(child, bg=tokens["surface"], fg=tokens["text"],
                          insertbackground=tokens["text"],
-                         selectbackground="#2563eb",
-                         selectforeground="#ffffff",
+                         selectbackground=tokens["primary"],
+                         selectforeground=tokens["text_on_accent"],
                          highlightthickness=0, highlightbackground=tokens["border"],
                          relief="solid", bd=2, font=fonts["body"])
                 else:
-                    safe(child, selectbackground="#2563eb",
-                         selectforeground="#ffffff",
+                    safe(child, selectbackground=tokens["primary"],
+                         selectforeground=tokens["text_on_accent"],
                          highlightthickness=0, relief="flat", bd=0)
             elif cls == "Canvas":
                 safe(child, highlightthickness=0)
@@ -598,11 +617,26 @@ def style_tree_tags(tree, tokens=None):
 
 def install_exception_handler(root, app_name, log_path=None):
     log_path = Path(log_path) if log_path else Path.home() / f"{app_name}-error.log"
+    max_bytes = 2 * 1024 * 1024       # 单文件 2 MB
+    max_backups = 3                    # 最多保留 3 个备份
     last_notice = [0.0]
+
+    def _rotate_log():
+        try:
+            if log_path.is_file() and log_path.stat().st_size > max_bytes:
+                for i in range(max_backups - 1, 0, -1):
+                    src = log_path.with_suffix(f".{i}.log")
+                    dst = log_path.with_suffix(f".{i + 1}.log")
+                    if src.exists():
+                        src.replace(dst)
+                log_path.replace(log_path.with_suffix(".1.log"))
+        except OSError:
+            pass
 
     def report(exc_type, exc_value, exc_tb):
         detail = "".join(traceback.format_exception(exc_type, exc_value, exc_tb))
         try:
+            _rotate_log()
             with log_path.open("a", encoding="utf-8") as stream:
                 stream.write(f"\n===== {time.strftime('%Y-%m-%d %H:%M:%S')} =====\n")
                 stream.write(detail)

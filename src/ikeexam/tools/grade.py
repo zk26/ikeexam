@@ -105,6 +105,14 @@ def inspect_excel(path):
     from openpyxl import load_workbook
     wb = load_workbook(path)
     wbf = load_workbook(path, data_only=True)   # 取计算结果用
+    try:
+        _do_inspect_excel(wb, wbf)
+    finally:
+        wb.close()
+        wbf.close()
+
+
+def _do_inspect_excel(wb, wbf):
     print(f"== 工作表：{wb.sheetnames} ==")
     for name in wb.sheetnames:
         ws = wb[name]

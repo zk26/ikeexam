@@ -165,6 +165,13 @@ def analyze_word(path, default_score, max_items=12):
 def analyze_excel(path, default_score, max_items=12):
     validate_ooxml(path)
     wb_f = load_workbook(path, data_only=False)
+    try:
+        return _analyze_excel_impl(wb_f, default_score, max_items)
+    finally:
+        wb_f.close()
+
+
+def _analyze_excel_impl(wb_f, default_score, max_items):
     checks = []
     ws = wb_f.active
     sheet = ws.title

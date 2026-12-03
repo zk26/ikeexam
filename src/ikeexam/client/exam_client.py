@@ -19,6 +19,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
@@ -29,11 +30,13 @@ SRC_DIR = os.path.dirname(PACKAGE_DIR)
 sys.path.insert(0, CLIENT_DIR)
 sys.path.insert(0, SRC_DIR)
 
-from ikeexam.shared.security import (MAX_IMAGE_BYTES, MAX_JSON_BYTES,
+from ikeexam.shared.security import (EXT_OF, MAX_IMAGE_BYTES, MAX_JSON_BYTES,
                                      MAX_MATERIAL_BYTES, MAX_UPLOAD_BYTES,
                                      LimitError, atomic_json, atomic_write,
                                      copy_limited, data_dir, identity_key,
-                                     material_name, normalize_origin, origin_key,
+                                     installed_data_dir, material_name,
+                                     migrate_file_if_missing, migrate_tree_if_missing,
+                                     normalize_origin, origin_key,
                                      principal_key, read_limited, safe_replace)
 from ikeexam.shared.outbox import DurableOutbox
 
@@ -78,10 +81,19 @@ def _find_work_root():
             return candidate
     except Exception:
         pass
-    # 3. D 盘兜底
-    return os.path.join("D:\\", folder) if IS_WIN else os.path.join("/tmp", folder)
+    # 3. 系统临时目录兜底（不再写死盘符）
+    return os.path.join(tempfile.gettempdir(), folder)
 
-WORK_ROOT = os.environ.get("EXAM_WORK", "") or _find_work_root()
+WORK_ROOT = os.environ.get("EXAM_WORK", "") or (
+    os.path.join(installed_data_dir("ikeexam-student"), "ikee_Exam")
+    if installed_data_dir("ikeexam-student") else _find_work_root())
+_LEGACY_WORK_ROOTS = (
+    os.path.join(os.path.dirname(_app_dir()), "runtime", "ikee_Exam"),
+    os.path.join(os.path.dirname(_app_dir()), "ikee_Exam"),
+)
+if not os.environ.get("EXAM_WORK") and installed_data_dir("ikeexam-student"):
+    for legacy_root in _LEGACY_WORK_ROOTS:
+        migrate_tree_if_missing(legacy_root, WORK_ROOT)
 
 # 目录名里不允许出现的字符（Windows 最严，顺手把路径分隔符也挡掉防穿越）
 _INVALID_DIR_CHARS = r'\/:*?"<>|'
@@ -103,8 +115,10 @@ class Config:
     server 留空 = 自动发现（推荐）
     填了具体地址 = 优先直连，连不上再自动发现
     """
-    FILE = os.path.join(_app_dir(), "config.json")
     DATA_DIR = data_dir("ikeexam-student")
+    LEGACY_FILE = os.path.join(_app_dir(), "config.json")
+    FILE = os.path.join(installed_data_dir("ikeexam-student") or _app_dir(),
+                        "config.json")
     CREDENTIAL_FILE = os.path.join(DATA_DIR, "credentials.json")
     OUTBOX_FILE = os.path.join(DATA_DIR, "outbox.json")
     on_identity_change = None
@@ -139,6 +153,7 @@ class Config:
         self.load()
 
     def load(self):
+        migrate_file_if_missing(self.LEGACY_FILE, self.FILE)
         if os.path.isfile(self.FILE):
             try:
                 with open(self.FILE, "r", encoding="utf-8") as f:
@@ -199,6 +214,11 @@ class Config:
             atomic_json(self.CREDENTIAL_FILE,
                         {"token": self.token, "origin": origin_key(
                             self.token_origin, allow_plain_http=True)})
+            # 限制文件权限：仅当前用户可读写（Windows 上尽力而为）
+            try:
+                os.chmod(self.CREDENTIAL_FILE, 0o600)
+            except OSError:
+                pass
         else:
             try:
                 os.remove(self.CREDENTIAL_FILE)
@@ -311,6 +331,8 @@ class Api:
                     result["msg"] = body.get("msg") or result["msg"]
                     if body.get("session_expired") is True:
                         result["session_expired"] = True
+                    if body.get("login_cleared") is True:
+                        result["login_cleared"] = True
             except Exception:
                 pass
             finally:
@@ -540,19 +562,27 @@ class Api:
         self._check_identity(generation, identity)
         return json.loads(raw.decode("utf-8"))
 
+    # 探测本地 IP 的 connect 目标（不发包，仅触发路由选择）
+    _PROBE_TARGET = ("223.5.5.5", 80)
+
     @staticmethod
     def local_ip():
+        s = None
         try:
             s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            s.connect(("192.168.10.1", 80))
-            ip = s.getsockname()[0]
-            s.close()
-            return ip
+            s.connect(Api._PROBE_TARGET)
+            return s.getsockname()[0]
         except Exception:
             try:
                 return socket.gethostbyname(socket.gethostname())
             except Exception:
                 return ""
+        finally:
+            if s is not None:
+                try:
+                    s.close()
+                except Exception:
+                    pass
 
     @staticmethod
     def local_mac():
@@ -668,17 +698,17 @@ class AnswerSync:
         """学生改了答案：只记下来，不联网"""
         with self._lock:
             if self.generation != self.client.generation:
-                raise RuntimeError("考生身份已切换，答案未同步")
+                # 身份已切换（考试/姓名/座位等变更），重新绑定到新身份
+                self.generation = self.client.generation
+                self.identity = self.client.identity
+                self.outbox_key = f"answers:{self.identity}:{self.exam_id}"
             previous = dict(self.dirty)
             updated = dict(previous)
             updated.update(answers)
-            try:
-                self.client.outbox.put(
-                    self.outbox_key, self.identity, "answers",
-                    {"exam_id": self.exam_id, "answers": updated},
-                    principal=self.client.principal)
-            except Exception:
-                raise
+            self.client.outbox.put(
+                self.outbox_key, self.identity, "answers",
+                {"exam_id": self.exam_id, "answers": updated},
+                principal=self.client.principal)
             self.dirty = updated
 
     def flush(self):
@@ -1133,6 +1163,10 @@ class ExamClient:
         principal = principal_key(self.cfg)
         if key == self.identity and principal == self.principal and not self._identity_pending:
             return False
+        # 身份即将变更：先冲刷旧同步器的答案，再递增 generation
+        _sync = getattr(self, "answer_sync", None)
+        if _sync and _sync.generation == self.generation:
+            _sync.flush()
         self.generation += 1
         origin = origin_key(self.cfg.server or "localhost:9000",
                             allow_plain_http=True)
@@ -1183,9 +1217,20 @@ class ExamClient:
 
     def queue_answers(self, answers):
         """学生改了答案：入队，不联网（返回待提交数量）"""
-        if self.answer_sync:
-            self.answer_sync.update(answers)
-            return self.answer_sync.pending
+        sync = getattr(self, "answer_sync", None)
+        if sync and sync.generation != self.generation:
+            # 同步器已过期（身份切换后未重建），丢弃旧的并重建
+            sync.stop()
+            self.answer_sync = None
+            sync = None
+        if not sync:
+            exam_id = (self.state.get("exam") or {}).get("id")
+            if exam_id:
+                self.begin_answer_sync(exam_id)
+                sync = getattr(self, "answer_sync", None)
+        if sync:
+            sync.update(answers)
+            return sync.pending
         return 0
 
     def flush_answers(self):
@@ -1380,7 +1425,9 @@ class ExamClient:
                         self._stop.set()
                         if self.on_session_expired:
                             try:
-                                self.on_session_expired(r.get("msg") or "登录状态已清除")
+                                self.on_session_expired(
+                                    r.get("msg") or "登录状态已清除",
+                                    r.get("login_cleared") is True)
                             except Exception:
                                 pass
                         return
@@ -1401,6 +1448,20 @@ class ExamClient:
                     self._on_phase_change(new_phase)
                 self._sync_passwordless_state(r)
                 self.state["remaining"] = r.get("remaining")
+                # 轻量心跳只带 exam_id。学生在老师开考**之前**就登录的话，
+                # state["exam"] 一直是 None —— 画板保存/交卷会报「尚未进入考试」。
+                # 发现心跳里的考试和本地记录对不上就补拉一次完整考试信息。
+                heartbeat_exam_id = r.get("exam_id")
+                if heartbeat_exam_id and (self.state.get("exam") or {}).get("id") != heartbeat_exam_id:
+                    self.state["exam_id"] = heartbeat_exam_id
+                    try:
+                        h = self._hello()
+                        if self._accept_hello(h):
+                            self.state["tasks"] = h.get("tasks") or []
+                            self.state["typing"] = h.get("typing")
+                            self.state["drawing"] = h.get("drawing")
+                    except Exception as e:
+                        self._log("warn", f"补拉考试信息失败: {e}")
                 self.state["theory_answered"] = r.get("theory_answered", 0)
                 self.state["theory_total"] = r.get("theory_total", 0)
                 self.state["practice_submitted"] = bool(r.get("practice_submitted"))
@@ -1498,6 +1559,7 @@ class ExamClient:
                 self.state["server_name"] = h.get("server_name", "")
                 self.state["exam"] = h.get("exam")
                 self.state["materials"] = (h.get("exam") or {}).get("materials") or []
+                self.state["tasks"] = h.get("tasks") or []
                 self.state["typing"] = h.get("typing")
                 self.state["drawing"] = h.get("drawing")
                 self._set_online(True, f"已重新连接 {url}")
@@ -1676,8 +1738,7 @@ class ExamClient:
                 etype = got[0] if isinstance(got, list) and got else "word"
             except Exception:
                 etype = "word"
-        ext = {"word": ".docx", "excel": ".xlsx",
-               "ppt": ".pptx"}.get(etype, ".docx")
+        ext = EXT_OF.get(etype, ".docx")
         return [{
             "task_id": 0, "no": 1, "name": ex.get("title", "实操题"),
             "etype": etype,
@@ -2022,9 +2083,8 @@ class ExamClient:
         :param force: True 才重新下载；默认已经下过就跳过（不然每次都重下，很慢）
         """
         task_id = int((task or {}).get("task_id") or 0)
-        names = (task or {}).get("materials") or self.state["materials"]
-        for name in names:
-            material_name(name)
+        raw_names = (task or {}).get("materials") or self.state["materials"]
+        names = [material_name(n) for n in raw_names]
         generation, identity = self.generation, self.identity
         d = self.ensure_work_dir(exam_id, task_id)
         got = []
@@ -2228,7 +2288,7 @@ class ExamClient:
         """
         ex = self.state.get("exam") or {}
         etype = (task or {}).get("etype") or ex.get("etype") or "word"
-        ext = {"word": ".docx", "excel": ".xlsx", "ppt": ".pptx"}.get(etype, ".docx")
+        ext = EXT_OF.get(etype, ".docx")
         tag = self.answer_tag(int((task or {}).get("task_id") or 0), task)
         floor = float(self.state.get("exam_started_at") or 0)
         cands = self._answer_candidates(exam_id, ext, tag, floor, task)
@@ -2246,7 +2306,7 @@ class ExamClient:
         """
         ex = self.state.get("exam") or {}
         etype = (task or {}).get("etype") or ex.get("etype") or "word"
-        ext = {"word": ".docx", "excel": ".xlsx", "ppt": ".pptx"}.get(etype, ".docx")
+        ext = EXT_OF.get(etype, ".docx")
         task_id = int((task or {}).get("task_id") or 0)
 
         tag = self.answer_tag(task_id, task)
@@ -2443,9 +2503,11 @@ class ExamClient:
         # 等心跳线程真正退出：retry_connect 会 stop → clear → start，
         # 不 join 的话旧心跳线程还活着，和新线程一起跑出「双心跳」，
         # 导致重复 poll、重复处理命令。
+        # 超时 3 秒：心跳线程是 daemon，超时后进程退出也会被回收；
+        # 等太久会卡住 UI 退出。
         ht = getattr(self, "_heartbeat_thread", None)
         if ht is not None and ht.is_alive() and ht is not threading.current_thread():
-            ht.join(timeout=10)
+            ht.join(timeout=3)
 
 
 # ==================== 自我检测 ====================

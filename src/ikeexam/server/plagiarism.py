@@ -38,7 +38,7 @@ MAX_SUBMISSIONS = 200
 MAX_PAIRS = 5000
 MAX_TEXT_CHARS = 200000
 MAX_TOTAL_TEXT_CHARS = 8000000
-MAX_PAIR_TEXT_CHARS = 200000
+MAX_PAIR_TEXT_CHARS = 80000
 CSV_FORMULA_PREFIXES = ("=", "+", "-", "@")
 
 
@@ -174,6 +174,29 @@ FP = {"word": fp_word, "excel": fp_excel, "ppt": fp_ppt}
 
 
 # ==================== 相似度 ====================
+_SHINGLE_K = 8          # shingle 粒度（字符数）
+_SHINGLE_THRESHOLD = 5000   # 超过此长度改用 shingle 比对
+
+
+def _shingles(text, k=_SHINGLE_K):
+    """提取 k-gram 集合（用于长文本快速比对）"""
+    if len(text) <= k:
+        return {text} if text else set()
+    return {text[i:i + k] for i in range(len(text) - k + 1)}
+
+
+def _sim_shingle(a, b):
+    """shingle Jaccard 相似度：O(n) 级别，远快于 SequenceMatcher 的 O(n²)"""
+    sa, sb = _shingles(a), _shingles(b)
+    if not sa and not sb:
+        return 1.0
+    if not sa or not sb:
+        return 0.0
+    inter = len(sa & sb)
+    union = len(sa | sb)
+    return inter / union if union else 0.0
+
+
 def sim_text(a, b):
     """文本相似度 0~1"""
     if not a and not b:
@@ -182,6 +205,9 @@ def sim_text(a, b):
         return 0.0
     if a == b:
         return 1.0   # 快速路径：全班答案高度相似时大量文本相等，免跑 O(n²)
+    # 长文本用 shingle 比对（O(n)），短文本用 SequenceMatcher（更精确）
+    if len(a) > _SHINGLE_THRESHOLD or len(b) > _SHINGLE_THRESHOLD:
+        return _sim_shingle(a, b)
     return difflib.SequenceMatcher(None, a, b).ratio()
 
 

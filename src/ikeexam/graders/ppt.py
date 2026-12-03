@@ -166,7 +166,8 @@ class PptGrader(BaseGrader):
             bg = sl.background
             fill = bg.fill
             try:
-                if fill.type is not None and str(fill.type) == "MSO_FILL_TYPE.BACKGROUND (5)":
+                # MSO_FILL_TYPE.BACKGROUND == 5（跨版本安全比较）
+                if fill.type is not None and int(fill.type) == 5:
                     continue
                 got = None
                 if fill.fore_color and fill.fore_color.rgb:

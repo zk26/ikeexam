@@ -718,6 +718,14 @@ class NameTypingTask(tk.Frame):
     }
     STAGE_TIP = {1: "拼音提示", 2: "汉字提示", 3: "无提示"}
 
+    @classmethod
+    def _stage_hint(cls, stage):
+        return cls.STAGE_HINT.get(stage, f"第 {stage} 回合")
+
+    @classmethod
+    def _stage_tip(cls, stage):
+        return cls.STAGE_TIP.get(stage, f"回合 {stage}")
+
     def __init__(self, parent, panel, task, cfg):
         super().__init__(parent, bg=BG)
         self.panel = panel
@@ -829,7 +837,7 @@ class NameTypingTask(tk.Frame):
         who = "· 你自己的名字" if w.get("is_self") else ""
         self.stage_label.config(
             text=f"第 {self.step // self.stages + 1} / {self.rounds} 个词"
-                 f" · 第 {stage} / {self.stages} 回合（{self.STAGE_TIP[stage]}）"
+                 f" · 第 {stage} / {self.stages} 回合（{self._stage_tip(stage)}）"
                  f"{who}")
         if stage == 1:
             if pinyin and "?" not in pinyin:
@@ -844,7 +852,7 @@ class NameTypingTask(tk.Frame):
         else:
             self.prompt_label.config(text="？" * len(word), fg=GRAY,
                                      font=(FONT, 40, "bold"))
-        hint = f"{self.STAGE_HINT[stage]}（{len(word)} 个字）"
+        hint = f"{self._stage_hint(stage)}（{len(word)} 个字）"
         if w.get("is_self"):
             hint = "这是你自己的名字，" + hint
             if w.get("duoyin"):

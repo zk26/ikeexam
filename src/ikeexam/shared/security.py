@@ -2,8 +2,10 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import urllib.parse
 
@@ -15,6 +17,12 @@ MAX_MATERIAL_BYTES = 64 * 1024 * 1024
 MAX_EXPORT_BYTES = 128 * 1024 * 1024
 MAX_UPLOAD_BYTES = 64 * 1024 * 1024
 CHUNK_BYTES = 64 * 1024
+
+# 实操题型 → 答卷文件扩展名（客户端/服务端共用）
+EXT_OF = {"word": ".docx", "excel": ".xlsx", "ppt": ".pptx"}
+
+# UDP 服务器发现端口（客户端/服务端共用）
+BEACON_PORT = 39100
 
 
 class LimitError(ValueError):
@@ -50,6 +58,7 @@ def material_name(value):
     name = str(value or "")
     if (not name or name in (".", "..") or len(name) > 255
             or name != name.strip()
+            or name != name.rstrip(". ")
             or re.search(r'[\\/:*?"<>|\x00-\x1f\x7f]', name)
             or name.startswith(("\\\\", "//"))
             or name.split(".", 1)[0].upper() in {
@@ -109,6 +118,29 @@ def principal_key(cfg):
     return hashlib.sha256("\0".join(values).encode("utf-8")).hexdigest()
 
 
+def installed_data_dir(app_name):
+    executable = os.path.abspath(sys.executable).lower()
+    if (getattr(sys, "frozen", False) or "\\program files" in executable
+            or "\\program files (x86)" in executable):
+        return data_dir(app_name)
+    return ""
+
+
+def migrate_file_if_missing(source, destination):
+    if os.path.isfile(source) and not os.path.lexists(destination):
+        try:
+            with open(source, "rb") as src:
+                with open(destination, "xb") as dst:
+                    shutil.copyfileobj(src, dst)
+        except FileExistsError:
+            pass
+
+
+def migrate_tree_if_missing(source, destination):
+    if os.path.isdir(source) and not os.path.exists(destination):
+        shutil.copytree(source, destination)
+
+
 def data_dir(app_name):
     root = os.environ.get("LOCALAPPDATA") or os.path.join(
         os.path.expanduser("~"), ".local", "share")
@@ -165,7 +197,7 @@ def path_identity(path):
 
 def open_verified(path, identity, mode="rb"):
     reject_reparse(path, allow_missing_leaf=False)
-    flags = os.O_RDONLY if "b" in mode else os.O_RDONLY
+    flags = os.O_RDONLY
     flags |= getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
     fd = os.open(path, flags)
     try:

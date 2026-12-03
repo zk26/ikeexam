@@ -42,17 +42,22 @@ def main():
     no_token = api.post("/api/hello", json={"hostname": "WAITING-PC", "name": "待考学生",
                                             "seat": "01", "mac": "00-00-00-00-00-09"})
     assert no_token.status_code == 403 and no_token.get_json().get("session_expired"), no_token.get_json()
-    fresh_without_token = api.post("/api/hello", json={"hostname": "WAITING-PC", "name": "待考学生",
+    assert no_token.get_json().get("login_cleared") is False, no_token.get_json()
+    invalid_poll = api.get("/api/poll?host=WAITING-PC&client_id=WAITING-PC")
+    assert invalid_poll.status_code == 403 and invalid_poll.get_json().get("login_cleared") is False, invalid_poll.get_json()
+    recovered = api.post("/api/hello", json={"hostname": "WAITING-PC", "name": "待考学生",
                                             "seat": "01", "mac": "00-00-00-00-00-09",
                                             "fresh_login": True})
-    assert fresh_without_token.status_code == 403, fresh_without_token.get_json()
-    assert db.verify_student("WAITING-PC", waiting_data["token"])
+    recovered_data = recovered.get_json() or {}
+    assert recovered.status_code == 200 and recovered_data.get("token"), recovered_data
+    assert not db.verify_student("WAITING-PC", waiting_data["token"])
+    assert db.verify_student("WAITING-PC", recovered_data["token"])
     fresh = api.post("/api/hello", json={"hostname": "WAITING-PC", "name": "待考学生",
                                         "seat": "01", "mac": "00-00-00-00-00-09",
-                                        "token": waiting_data["token"], "fresh_login": True})
+                                        "token": recovered_data["token"], "fresh_login": True})
     assert fresh.status_code == 200 and fresh.get_json().get("token"), fresh.get_json()
-    assert fresh.get_json()["token"] != waiting_data["token"], fresh.get_json()
-    assert not db.verify_student("WAITING-PC", waiting_data["token"])
+    assert fresh.get_json()["token"] != recovered_data["token"], fresh.get_json()
+    assert not db.verify_student("WAITING-PC", recovered_data["token"])
     assert db.verify_student("WAITING-PC", fresh.get_json()["token"])
     missing_profile = api.post("/api/hello", json={"hostname": "EMPTY-PROFILE-PC"})
     assert missing_profile.status_code == 403 and "姓名和座位号" in missing_profile.get_json().get("msg", ""), missing_profile.get_json()
@@ -99,9 +104,11 @@ def main():
     cleared_poll = api.get("/api/poll?host=SEQUENTIAL-PC&client_id=SEQUENTIAL-PC",
                            headers={"X-Exam-Token": same_student_next_exam["token"]})
     assert cleared_poll.status_code == 403 and cleared_poll.get_json().get("session_expired"), cleared_poll.get_json()
+    assert cleared_poll.get_json().get("login_cleared") is True, cleared_poll.get_json()
     cleared_hello = api.post("/api/hello", json={"hostname": "SEQUENTIAL-PC",
         "name": "考生甲", "seat": "01", "token": same_student_next_exam["token"]})
     assert cleared_hello.status_code == 403 and cleared_hello.get_json().get("session_expired"), cleared_hello.get_json()
+    assert cleared_hello.get_json().get("login_cleared") is True, cleared_hello.get_json()
     next_student = api.post("/api/hello", json={"hostname": "SEQUENTIAL-PC",
         "name": "考生丙", "seat": "03", "fresh_login": True}).get_json()
     assert next_student.get("ok") and next_student["student"]["name"] == "考生丙", next_student

@@ -12,7 +12,7 @@
 
 #define MyAppName "iKeExam"
 #define MyUninstallName "UNiKeExam"
-#define MyAppVersion "2.2.5"
+#define MyAppVersion "2.2.9"
 #define MyAppPublisher "小可"
 #define MyAppURL "https://www.ikee002.top/"
 #define MyAppExeName "pythonw.exe"
@@ -29,8 +29,8 @@ AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
 AppUpdatesURL={#MyAppURL}
-; 与老师端分开，避免两端安装/卸载时覆盖同一份 runtime。
-DefaultDirName={localappdata}\ikeexam-teacher
+; 程序文件安装到 Program Files，考试数据保存在当前用户目录。
+DefaultDirName={commonpf}\ikeexam-teacher
 ; 旧版本曾装到 {localappdata}\ikeexam；继续使用独立目录，避免两端互相覆盖 runtime。
 ; 旧共享目录中的已知数据由 [Files] 以 onlyifdoesntexist 补迁，原目录始终保留。
 UsePreviousAppDir=no
@@ -44,7 +44,7 @@ SolidCompression=yes
 Uninstallable=yes
 CloseApplications=yes
 WizardStyle=modern
-PrivilegesRequired=lowest
+PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 LicenseFile=..\LICENSE
@@ -62,23 +62,24 @@ Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: 
 [Files]
 ; v1 默认装在 {localappdata}\ikeexam。先补迁旧数据，再安装新文件与种子资源；
 ; 所有目标均只在缺失时复制，绝不覆盖既有数据，也不删除旧共享目录。
-Source: "{localappdata}\ikeexam\exam.db"; DestDir: "{app}"; Flags: external skipifsourcedoesntexist onlyifdoesntexist
-Source: "{localappdata}\ikeexam\exam.db-wal"; DestDir: "{app}"; Flags: external skipifsourcedoesntexist onlyifdoesntexist
-Source: "{localappdata}\ikeexam\exam.db-shm"; DestDir: "{app}"; Flags: external skipifsourcedoesntexist onlyifdoesntexist
-Source: "{localappdata}\ikeexam\auth.json"; DestDir: "{app}"; Flags: external skipifsourcedoesntexist onlyifdoesntexist
-Source: "{localappdata}\ikeexam\auth.json.bak"; DestDir: "{app}"; Flags: external skipifsourcedoesntexist onlyifdoesntexist
-Source: "{localappdata}\ikeexam\secret.key"; DestDir: "{app}"; Flags: external skipifsourcedoesntexist onlyifdoesntexist
-Source: "{localappdata}\ikeexam\server\auth.json"; DestDir: "{app}"; Flags: external skipifsourcedoesntexist onlyifdoesntexist
-Source: "{localappdata}\ikeexam\server\auth.json.bak"; DestDir: "{app}"; Flags: external skipifsourcedoesntexist onlyifdoesntexist
-Source: "{localappdata}\ikeexam\server\secret.key"; DestDir: "{app}"; Flags: external skipifsourcedoesntexist onlyifdoesntexist
-Source: "{localappdata}\ikeexam\teacher\config.json"; DestDir: "{app}\src\ikeexam\teacher"; Flags: external skipifsourcedoesntexist onlyifdoesntexist
-Source: "{localappdata}\ikeexam\uploads\*"; DestDir: "{app}\uploads"; Flags: external recursesubdirs createallsubdirs skipifsourcedoesntexist onlyifdoesntexist
-Source: "{localappdata}\ikeexam\exams\*"; DestDir: "{app}\exams"; Flags: external recursesubdirs createallsubdirs skipifsourcedoesntexist onlyifdoesntexist
-Source: "{localappdata}\ikeexam\logs\*"; DestDir: "{app}\logs"; Flags: external recursesubdirs createallsubdirs skipifsourcedoesntexist onlyifdoesntexist
-Source: "{localappdata}\ikeexam\server\logs\*"; DestDir: "{app}\logs"; Flags: external recursesubdirs createallsubdirs skipifsourcedoesntexist onlyifdoesntexist
-Source: "{localappdata}\ikeexam\题库\*"; DestDir: "{app}\题库"; Flags: external recursesubdirs createallsubdirs skipifsourcedoesntexist onlyifdoesntexist
-Source: "{localappdata}\ikeexam\materials\*"; DestDir: "{app}\materials"; Flags: external recursesubdirs createallsubdirs skipifsourcedoesntexist onlyifdoesntexist
-Source: "{localappdata}\ikeexam\qimg\*"; DestDir: "{app}\qimg"; Flags: external recursesubdirs createallsubdirs skipifsourcedoesntexist onlyifdoesntexist
+Source: "{localappdata}\ikeexam\exam.db"; DestDir: "{localappdata}\ikeexam-teacher"; Flags: external skipifsourcedoesntexist onlyifdoesntexist
+Source: "{localappdata}\ikeexam\exam.db-wal"; DestDir: "{localappdata}\ikeexam-teacher"; Flags: external skipifsourcedoesntexist onlyifdoesntexist
+Source: "{localappdata}\ikeexam\exam.db-shm"; DestDir: "{localappdata}\ikeexam-teacher"; Flags: external skipifsourcedoesntexist onlyifdoesntexist
+Source: "{localappdata}\ikeexam\auth.json"; DestDir: "{localappdata}\ikeexam-teacher"; Flags: external skipifsourcedoesntexist onlyifdoesntexist
+Source: "{localappdata}\ikeexam\auth.json.bak"; DestDir: "{localappdata}\ikeexam-teacher"; Flags: external skipifsourcedoesntexist onlyifdoesntexist
+Source: "{localappdata}\ikeexam\secret.key"; DestDir: "{localappdata}\ikeexam-teacher"; Flags: external skipifsourcedoesntexist onlyifdoesntexist
+Source: "{localappdata}\ikeexam\server\auth.json"; DestDir: "{localappdata}\ikeexam-teacher"; Flags: external skipifsourcedoesntexist onlyifdoesntexist
+Source: "{localappdata}\ikeexam\server\auth.json.bak"; DestDir: "{localappdata}\ikeexam-teacher"; Flags: external skipifsourcedoesntexist onlyifdoesntexist
+Source: "{localappdata}\ikeexam\server\secret.key"; DestDir: "{localappdata}\ikeexam-teacher"; Flags: external skipifsourcedoesntexist onlyifdoesntexist
+Source: "{localappdata}\ikeexam\teacher\config.json"; DestDir: "{localappdata}\ikeexam-teacher"; Flags: external skipifsourcedoesntexist onlyifdoesntexist
+Source: "{localappdata}\ikeexam\uploads\*"; DestDir: "{localappdata}\ikeexam-teacher\uploads"; Flags: external recursesubdirs createallsubdirs skipifsourcedoesntexist onlyifdoesntexist
+Source: "{localappdata}\ikeexam\exams\*"; DestDir: "{localappdata}\ikeexam-teacher\exams"; Flags: external recursesubdirs createallsubdirs skipifsourcedoesntexist onlyifdoesntexist
+Source: "{localappdata}\ikeexam\logs\*"; DestDir: "{localappdata}\ikeexam-teacher\logs"; Flags: external recursesubdirs createallsubdirs skipifsourcedoesntexist onlyifdoesntexist
+Source: "{localappdata}\ikeexam\server\logs\*"; DestDir: "{localappdata}\ikeexam-teacher\logs"; Flags: external recursesubdirs createallsubdirs skipifsourcedoesntexist onlyifdoesntexist
+Source: "{localappdata}\ikeexam\题库\*"; DestDir: "{localappdata}\ikeexam-teacher\题库"; Flags: external recursesubdirs createallsubdirs skipifsourcedoesntexist onlyifdoesntexist
+Source: "{localappdata}\ikeexam\materials\*"; DestDir: "{localappdata}\ikeexam-teacher\materials"; Flags: external recursesubdirs createallsubdirs skipifsourcedoesntexist onlyifdoesntexist
+Source: "{localappdata}\ikeexam\qimg\*"; DestDir: "{localappdata}\ikeexam-teacher\qimg"; Flags: external recursesubdirs createallsubdirs skipifsourcedoesntexist onlyifdoesntexist
+Source: "{localappdata}\ikeexam-teacher\src\ikeexam\teacher\config.json"; DestDir: "{localappdata}\ikeexam-teacher"; Flags: external skipifsourcedoesntexist onlyifdoesntexist
 
 ; Python 运行时（含 flask / openpyxl 等全部依赖）
 Source: "build\runtime\*"; DestDir: "{app}\runtime"; Flags: recursesubdirs ignoreversion createallsubdirs
@@ -113,6 +114,47 @@ Filename: "{app}\runtime\{#MyAppExeName}"; Parameters: """{app}\src\ikeexam\teac
 [Code]
 var
   DeleteAllLocalData: Boolean;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Script: string;
+  ScriptPath: string;
+  ResultCode: Integer;
+begin
+  Result := '';
+  if not DirExists(ExpandConstant('{app}\runtime')) then
+    Exit;
+  if not WizardSilent and
+     (MsgBox('安装将关闭正在运行的 iKeExam。请先保存并提交当前答卷。是否继续？',
+             mbConfirmation, MB_YESNO or MB_DEFBUTTON2) <> IDYES) then
+  begin
+    Result := '已取消安装。';
+    Exit;
+  end;
+  Script :=
+    '$ErrorActionPreference=''Stop'';' +
+    '$root=$args[0];' +
+    '$expected=@((Join-Path $root ''runtime\pythonw.exe''),(Join-Path $root ''runtime\python.exe'')) | ForEach-Object { [IO.Path]::GetFullPath($_).ToLowerInvariant() };' +
+    '$all=@(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and ($expected -contains [IO.Path]::GetFullPath($_.ExecutablePath).ToLowerInvariant()) });' +
+    'foreach($p in $all){ $proc=Get-Process -Id $p.ProcessId -ErrorAction SilentlyContinue; if($proc -and $proc.MainWindowHandle -ne 0){ [void]$proc.CloseMainWindow() } };' +
+    'Start-Sleep -Seconds 2;' +
+    'foreach($p in $all){ Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue };' +
+    '$deadline=(Get-Date).AddSeconds(20);' +
+    'do { Start-Sleep -Milliseconds 250; $all=@(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and ($expected -contains [IO.Path]::GetFullPath($_.ExecutablePath).ToLowerInvariant()) }) } while($all.Count -gt 0 -and (Get-Date) -lt $deadline);' +
+    'if($all.Count -gt 0){ exit 1 }; exit 0;';
+  ScriptPath := ExpandConstant('{tmp}\ikeexam-close-runtime.ps1');
+  if not SaveStringToFile(ScriptPath, Script, False) then
+  begin
+    Result := '无法准备安装检查，请重试。';
+    Exit;
+  end;
+  if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+              '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + ScriptPath + '" "' + ExpandConstant('{app}') + '"',
+              ExpandConstant('{tmp}'), SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    Result := '无法检查正在运行的程序，请关闭 iKeExam 后重试。'
+  else if ResultCode <> 0 then
+    Result := 'iKeExam 尚未关闭，请先保存并提交当前答卷，然后退出程序再安装。';
+end;
 
 // Inno Setup CloseApplications handles running installed applications.
 // Never execute scripts from the writable application directory.

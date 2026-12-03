@@ -156,19 +156,32 @@ def detect():
     return out
 
 
+def _sandbox_env(extra=None):
+    """
+    学生代码执行用的最小环境变量集。
+    只保留运行必需的变量，防止通过环境变量泄露敏感信息或影响解释器行为。
+    """
+    allowed = ("PATH", "SystemRoot", "SYSTEMROOT", "TEMP", "TMP",
+               "COMSPEC", "PATHEXT", "WINDIR", "LANG", "LC_ALL")
+    env = {k: v for k, v in os.environ.items() if k.upper() in allowed}
+    if extra:
+        env.update(extra)
+    return env
+
+
 def _run(cmd, cwd, timeout, stdin_data="", env=None):
     """执行一条命令，返回结果 dict"""
     out_file = err_file = None
     try:
         kw = {}
         if IS_WIN:
-            # 不弹黑窗口
-            kw["creationflags"] = subprocess.CREATE_NO_WINDOW
+            # 不弹黑窗口 + 低于正常优先级（防学生代码抢占 CPU）
+            kw["creationflags"] = (subprocess.CREATE_NO_WINDOW |
+                                   getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))
         else:
             # POSIX：新进程组，超时后 killpg 能连带孙进程一起杀
             kw["start_new_session"] = True
-        if env:
-            kw["env"] = env
+        kw["env"] = env or _sandbox_env()
         out_file = tempfile.TemporaryFile(mode="w+b")
         err_file = tempfile.TemporaryFile(mode="w+b")
         p = subprocess.Popen(
@@ -260,8 +273,7 @@ def run_python(code, stdin_data="", timeout=TIMEOUT_PY):
         # 强制 Python 用 UTF-8 输出。
         # 中文 Windows 默认 GBK，print("是素数") 会输出 GBK 字节，
         # 我们按 UTF-8 解码就成乱码了。
-        env2 = dict(os.environ)
-        env2["PYTHONIOENCODING"] = "utf-8"
+        env2 = _sandbox_env({"PYTHONIOENCODING": "utf-8"})
         r = _run([cmd, fp], d, timeout, stdin_data, env=env2)
         # 万一还是碰到商店占位程序，把那句话翻译成人话
         blob = (r.get("err") or "") + (r.get("out") or "")

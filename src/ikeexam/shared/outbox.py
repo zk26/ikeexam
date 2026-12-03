@@ -117,7 +117,7 @@ class DurableOutbox:
                     continue
                 marker = f":{old_identity}:"
                 new_key = key.replace(marker, f":{new_identity}:") if marker in key else key
-                if new_key != key and new_key in old and new_key != key:
+                if new_key != key and new_key in rebound:
                     raise ValueError("待提交队列身份迁移发生键冲突")
                 rebound[new_key] = {**record, "identity": new_identity,
                                     "principal": principal}

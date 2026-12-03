@@ -17,7 +17,7 @@ if CLIENT_DIR not in sys.path:
 if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
 from ikeexam.shared import ui_theme
-from ikeexam.shared.security import normalize_origin
+from ikeexam.shared.security import EXT_OF, normalize_origin
 ui_theme.enable_high_dpi()
 import tkinter as tk
 from tkinter import messagebox, ttk
@@ -95,13 +95,13 @@ BLUE = _UI["primary"]
 BLUE_D = _UI["primary_hover"]
 BLUE_L = _UI["primary_soft"]
 GREEN = _UI["success"]
-GREEN_D = _UI["success"]
+GREEN_D = _UI.get("success_hover", _UI["success"])
 GREEN_L = _UI["success_soft"]
 RED = _UI["danger"]
-RED_D = _UI["danger"]
+RED_D = _UI.get("danger_hover", _UI["danger"])
 RED_L = _UI["danger_soft"]
 ORANGE = _UI["warning"]
-ORANGE_D = _UI["warning"]
+ORANGE_D = _UI.get("warning_hover", _UI["warning"])
 ORANGE_L = _UI["warning_soft"]
 GRAY = _UI["text_muted"]
 GRAY_DIM = _UI["disabled_fg"]
@@ -339,7 +339,9 @@ class App:
     # ---------- 页面调度 ----------
     def _current_exam_id(self):
         ex = self.client.state.get("exam") or {}
-        return ex.get("id")
+        # 心跳带的 exam_id 最新最权威；补拉的完整 exam 与它保持一致
+        return (self.client.state.get("exam_id") or ex.get("id")
+                or getattr(self, "exam_id", None))
 
     def decide_page(self):
         """
@@ -524,6 +526,13 @@ class App:
                     except Exception:
                         pass
             self.apply_state()
+            return
+        # 老师开考后才补拉到的考试信息 → 第一次建页面时还没有 exam，
+        # 这里补一次重建，把标题/考试编号/交卷用的 exam_id 补上
+        if ((self.client.state.get("exam") or {}).get("id")
+                and getattr(self, "exam_id", None) !=
+                (self.client.state.get("exam") or {}).get("id")):
+            self.build_exam()
             return
         # 老师刚装了/删了操作题 → 顶部导航要跟着多出/少掉「实操题」标签
         want = [k for k, _l, _t in self.exam_tabs()]
@@ -812,12 +821,7 @@ class App:
         tk.Button(win, text="关闭", command=win.destroy,
                   font=(FONT, 10), padx=22, pady=4,
                   relief="flat", cursor="hand2").pack(pady=(0, 18))
-        win.update_idletasks()
-        x = self.root.winfo_rootx() + max(
-            0, (self.root.winfo_width() - win.winfo_width()) // 2)
-        y = self.root.winfo_rooty() + max(
-            0, (self.root.winfo_height() - win.winfo_height()) // 2)
-        win.geometry(f"+{x}+{y}")
+        ui_theme.center_on_parent(win, self.root)
         ui_theme.apply_to_tk(win, self.ui_tokens)
         win.grab_set()
         return win
@@ -917,14 +921,21 @@ class App:
             return
         self._connect_running = True
 
+        generation = self.client.generation
+        token = self.cfg.token
+        login_name = self.cfg.name
+        login_seat = self.cfg.seat
+
         def run():
             try:
                 ok = self.client.start(on_status=self.on_status)
                 if ok:
                     self._connected_once = True
                     self.uiq.put(self._on_connected)
-                elif self.client.state.get("session_expired"):
-                    self.uiq.put(self._show_session_expired)
+                elif self.client.state.get("hello_error"):
+                    self.uiq.put(lambda: self._show_login_failure(
+                        self.client.state.get("hello_error") or "登录失败，请重试",
+                        generation, token, login_name, login_seat))
                 else:
                     self.uiq.put(self._on_connect_failed)
             finally:
@@ -1115,6 +1126,7 @@ class App:
         win.geometry("460x260")
         win.configure(bg=BG)
         win.transient(self.root)
+        ui_theme.center_on_parent(win, self.root)
         win.grab_set()
         try:
             ip = _icon_path()
@@ -1335,10 +1347,6 @@ class App:
         else:
             self.wait_status.config(
                 text="仍然没找到，请点『手动输入服务器地址』", fg=RED)
-            try:
-                self.btn_manual.wait_status  # noqa
-            except Exception:
-                pass
 
     # ============ 考试主界面：顶部导航 + 内容区（不再整页跳转）============
     #
@@ -2567,7 +2575,10 @@ class App:
             return
         self.sheet.set(q["id"], value)
         self.refresh_card()
-        self.client.queue_answers({str(q["id"]): value})
+        try:
+            self.client.queue_answers({str(q["id"]): value})
+        except Exception:
+            pass  # 身份切换等异常不允许炸掉 UI
         if (self.cfg.auto_next and q.get("qtype") in ("single", "judge")
                 and str(value or "").strip()):
             self._cancel_auto_next()
@@ -3241,9 +3252,8 @@ class App:
                       "etype": ex.get("etype", "word"), "ext": ".docx",
                       "requirement": ex.get("requirement", ""),
                       "materials": ex.get("materials") or [],
-                      "save_as": ex.get("save_as") or "座位号_姓名" + {
-                          "word": ".docx", "excel": ".xlsx", "ppt": ".pptx"
-                      }.get(ex.get("etype"), ".docx"), "submitted": False}]
+                      "save_as": ex.get("save_as") or "座位号_姓名" + EXT_OF.get(
+                          ex.get("etype"), ".docx"), "submitted": False}]
         idx = min(max(0, getattr(self, "cur_task_idx", 0)), len(tasks) - 1)
         self.cur_task_idx = idx
         self._report_progress()
@@ -3407,9 +3417,8 @@ class App:
                       relief="flat", bg=LINE_2, cursor="hand2"
                       ).pack(side="left", fill="x", expand=True, padx=(3, 0))
 
-            save_name = task.get("save_as") or "座位号_姓名" + {
-                "word": ".docx", "excel": ".xlsx", "ppt": ".pptx"
-            }.get(etype, ".docx")
+            save_name = task.get("save_as") or "座位号_姓名" + EXT_OF.get(
+                etype, ".docx")
             tk.Label(right, text=f"保存为：{save_name}", bg=CARD,
                      fg=GRAY, font=(FONT, 10), wraplength=270,
                      justify="left").pack(anchor="w", pady=(12, 0))
@@ -3788,12 +3797,28 @@ class App:
             self._exit_bar(card, "退出程序").pack(pady=(28, 0))
         self.swap(b)
 
-    def on_session_expired(self, message=""):
+    def on_session_expired(self, message="", login_cleared=False):
         generation = self.client.generation
         token = self.cfg.token
-        self.uiq.put(lambda: self._show_session_expired(message, generation, token))
+        self.uiq.put(lambda: self._show_session_expired(
+            message, generation, token, login_cleared))
 
-    def _show_session_expired(self, message="", generation=None, token=None):
+    def _show_login_failure(self, message, generation=None, token=None,
+                            name=None, seat=None):
+        if generation is not None and (generation != self.client.generation
+                                       or token != self.cfg.token):
+            return
+        if name is not None and (name != self.cfg.name or seat != self.cfg.seat):
+            return
+        if self._current_page() == "login":
+            return
+        if not self._clear_login_state(flush=False):
+            return
+        self.swap(self.build_login)
+        self.login_tip.config(text=message, fg=RED)
+
+    def _show_session_expired(self, message="", generation=None, token=None,
+                              login_cleared=False):
         if generation is not None and (generation != self.client.generation
                                        or token != self.cfg.token):
             return
@@ -3803,7 +3828,8 @@ class App:
             messagebox.showerror("无法清除登录", "本地登录状态清理失败，请关闭考试程序后重试。")
             return
         self.swap(self.build_login)
-        messagebox.showinfo("登录已清除", "老师已清除这台电脑的学生登录信息。\n请下一位考生重新填写姓名和座位号。")
+        if not login_cleared:
+            messagebox.showerror("登录已失效", message or "登录状态已失效，请重新登录。")
 
     def back_to_login(self, force=False):
         """
