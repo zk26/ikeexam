@@ -12,7 +12,7 @@
 
 #define MyAppName "iKeExam"
 #define MyUninstallName "UNiKeExam"
-#define MyAppVersion "2.2.10"
+#define MyAppVersion "2.2.11"
 #define MyAppPublisher "小可"
 #define MyAppURL "https://www.ikee002.top/"
 #define MyAppExeName "pythonw.exe"

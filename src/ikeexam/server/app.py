@@ -63,6 +63,35 @@ BANK_DIR = runtime.BANK_DIR           # 题库（老师的 xlsx / json 放这里
 for d in (MATERIAL_DIR, UPLOAD_DIR, EXAM_DIR, QIMG_DIR, BANK_DIR):
     os.makedirs(d, exist_ok=True)
 
+
+def _resolve_artifact_path(saved_path):
+    """
+    解析数据库里保存的答卷/画图路径，兼容安装目录变更。
+    - 新记录：相对 uploads 的路径（如 drawing/班级/file.png）
+    - 旧记录：绝对路径（如 D:\\ikeexam-teacher\\uploads\\drawing/...）
+    """
+    if not saved_path:
+        return ""
+    p = str(saved_path)
+    if os.path.isfile(p):
+        return p
+    # 相对路径：直接拼到当前 uploads 目录
+    if not os.path.isabs(p):
+        candidate = os.path.join(UPLOAD_DIR, p)
+        return candidate if os.path.isfile(candidate) else ""
+    # 旧绝对路径失效：取 uploads 之后的部分，拼到当前目录
+    parts = p.replace("\\", "/").split("/uploads/", 1)
+    if len(parts) == 2:
+        candidate = os.path.join(UPLOAD_DIR, parts[1])
+        return candidate if os.path.isfile(candidate) else ""
+    # 再尝试按文件名在 uploads 里查找（防止路径格式变化）
+    base = os.path.basename(p)
+    for root, _dirs, files in os.walk(UPLOAD_DIR):
+        if base in files:
+            return os.path.join(root, base)
+    return ""
+
+
 # 模板/静态文件是只读资源：EXE 模式从解包目录取
 app = Flask(__name__, template_folder=runtime.TEMPLATE_DIR,
             static_folder=runtime.STATIC_DIR)
@@ -72,6 +101,10 @@ def _spreadsheet_value(value):
     if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@")):
         return "'" + value
     return value
+
+
+def _export_filename(row):
+    return (row.get("filename") or "").replace(row.get("hostname") or "", "")
 
 
 def _safe_name(name, fallback=""):
@@ -343,7 +376,7 @@ def _student_auth(d=None):
     if not host:
         return "", None, "缺少机器标识"
     if not db.verify_student(host, _request_token(d)):
-        return host, None, "机器凭证无效，请重新连接或联系老师重置"
+        return host, None, "登录状态已失效，请重新输入姓名和座位号"
     return host, db.get_student(host), None
 
 
@@ -1113,12 +1146,13 @@ def _question_payload(data, current=None):
         except (TypeError, ValueError, AttributeError):
             pass
         layout = str(d.get("layout") or old_layout or "grid").lower()
-        if layout not in ("grid", "horizontal"):
+        if layout not in ("grid", "horizontal", "flowchart"):
             layout = "grid"
         answer = "|".join(pairs)
     return {
         "qtype": qtype, "stem": stem, "options": opts, "answer": answer,
         "score": score, "category": _question_field(d.get("category", old.get("category", "")), "分类"),
+        "subject": _question_field(d.get("subject", old.get("subject", "")), "学科"),
         "difficulty": _question_field(d.get("difficulty", old.get("difficulty", "")), "难度"),
         "source": _question_field(d.get("source", old.get("source", "")), "来源"),
         "language": _question_field(d.get("language", old.get("language", "python")) or "python", "语言")
@@ -1747,15 +1781,15 @@ def _batch_exams_xlsx_response(ids):
             suffix += 1
         used_names.add(sheet_name.casefold())
         sheet = workbook.create_sheet(sheet_name)
-        sheet.append(["座位号", "姓名", "机器标识", "IP", "理论题", "理论满分",
+        sheet.append(["座位号", "姓名", "理论题", "理论满分",
                       "实操题", "实操满分", "总分", "已交卷", "答卷文件"])
         for row in db.full_report(eid):
             sheet.append([_spreadsheet_value(value) for value in [
-                row.get("seat") or "", row.get("name") or "", row.get("hostname") or "",
-                row.get("ip") or "", row.get("theory"), row.get("theory_full"),
+                row.get("seat") or "", row.get("name") or "",
+                row.get("theory"), row.get("theory_full"),
                 row.get("practice") if row.get("practice") is not None else "",
                 row.get("practice_full"), row.get("total"),
-                "是" if row.get("submitted") else "否", row.get("filename") or "",
+                "是" if row.get("submitted") else "否", _export_filename(row),
             ]])
         for cell in sheet[1]:
             cell.font = Font(bold=True, color="FFFFFF")
@@ -1764,7 +1798,7 @@ def _batch_exams_xlsx_response(ids):
         sheet.freeze_panes = "A2"
         sheet.auto_filter.ref = sheet.dimensions
         sheet.sheet_view.showGridLines = False
-        for index, width in enumerate((10, 14, 20, 14, 9, 9, 9, 9, 9, 9, 34), 1):
+        for index, width in enumerate((10, 14, 9, 9, 9, 9, 9, 9, 34), 1):
             sheet.column_dimensions[get_column_letter(index)].width = width
     output = io.BytesIO()
     workbook.save(output)
@@ -1798,11 +1832,12 @@ def admin_api_exam_regrade(eid):
     n = 0
     try:
         for s in db.list_submissions(eid):
-            if s["saved_path"] and os.path.isfile(s["saved_path"]):
+            path = _resolve_artifact_path(s["saved_path"])
+            if path:
                 checks = db.checks_for_submission(ex, s)
                 if not isinstance(checks, list):
                     raise ValueError("操作题评分规则格式损坏")
-                enqueue_grade(s["id"], s["saved_path"], checks,
+                enqueue_grade(s["id"], path, checks,
                               s["hostname"], eid, purpose="regrade")
                 n += 1
     except (TypeError, ValueError) as exc:
@@ -2013,6 +2048,22 @@ def admin_api_student_reset_token():
     return jsonify({"ok": True})
 
 
+@app.route("/admin_api/students/clear", methods=["POST"])
+def admin_api_students_clear():
+    if not _admin_ok():
+        return _admin_fail("未登录", 401)
+    if db.active_exam():
+        return _admin_fail("考试进行中，不能清空学生机记录")
+    mode = str((request.get_json(silent=True) or {}).get("mode") or "offline")
+    if mode == "all":
+        db.clear_students()
+        return jsonify({"ok": True, "cleared": "all"})
+    if mode != "offline":
+        return _admin_fail("不支持的清理方式")
+    count = db.clear_offline_students()
+    return jsonify({"ok": True, "cleared": count})
+
+
 # ==================== 学生端 API ====================
 
 _instance_id_cache = None
@@ -2194,7 +2245,11 @@ def _refresh_submission_status(eid, host, participant_id):
 
 
 def _participant_identity_conflict(eid, host, name, seat):
-    """查询是否已有另一台机器占用同一姓名/座位身份。"""
+    """
+    查询是否已有另一台机器占用不同身份。
+    同考试 + 同姓名 + 同座位 = 断点续考，放行；
+    同姓名不同座位 / 同座位不同姓名 = 冲突，拒绝。
+    """
     name = (name or "").strip()
     seat = (seat or "").strip()
     if not name:
@@ -2203,10 +2258,12 @@ def _participant_identity_conflict(eid, host, name, seat):
     try:
         return c.execute("""SELECT hostname, name, seat FROM exam_participants
                             WHERE exam_id=? AND hostname<>?
+                              AND NOT (name=? AND (seat=? OR (seat='' AND ?='')))
                               AND ((name=? AND (seat=? OR seat='' OR ?=''))
                                    OR (seat<>'' AND seat=?))
                             ORDER BY id LIMIT 1""",
-                         (int(eid), host, name, seat, seat, seat)).fetchone()
+                         (int(eid), host, name, seat, seat,
+                          name, seat, seat, seat)).fetchone()
     finally:
         c.close()
 
@@ -2221,6 +2278,19 @@ def _claim_participant(eid, host, name, seat, ip="", status=None):
         ex = c.execute("SELECT status FROM exams WHERE id=?", (int(eid),)).fetchone()
         if not ex or ex["status"] not in ("running", "paused"):
             return 0
+        # 断点续考：同考试 + 同姓名 + 同座位 → 复用原 participant_id，
+        # 迁移作答记录并作废旧机器会话。说明该生退出后重新登录。
+        resumed_pid, old_host = db.resume_participant(eid, host, name, seat, ip, c=c)
+        if resumed_pid:
+            c.execute("""UPDATE students SET participant_id=?, participant_exam_id=?
+                         WHERE hostname=?""", (resumed_pid, int(eid), host))
+            _monotonic_participant_status(c, eid, host, resumed_pid, status)
+            if status:
+                _monotonic_student_status(c, host, status, eid)
+            if old_host:
+                db.log(host, "info",
+                       f"断点续考：{name}（座位 {seat}）从 {old_host} 恢复到 {host}", c=c)
+            return resumed_pid
         conflict = c.execute("""SELECT hostname FROM exam_participants
                                 WHERE exam_id=? AND hostname<>?
                                   AND ((name=? AND (seat=? OR seat='' OR ?=''))
@@ -2311,10 +2381,10 @@ def api_hello():
     valid_token = bool(has_token and supplied_token
                        and db.verify_student(host, supplied_token))
     profile_correction = db.has_pending_command(host, "update_profile")
-    reissue_authorized = (valid_token or not has_token or db.was_logged_out(host))
-    if fresh_login and has_token and profile_correction and not reissue_authorized:
-        return jsonify({"ok": False, "session_expired": True,
-                        "msg": "重新签发登录凭证需要原登录凭证或教师重置"}), 403
+    # 显式登录（fresh_login=True）一律允许重新签发令牌。
+    # 不按主机名/旧令牌绑定：同一台机器可由不同学生依次使用，
+    # 任何学生也可在任意机器登录。防重复作答由单实例保护和
+    # 姓名+座位冲突检查负责，而不是机器令牌。
     if not fresh_login:
         if ((not existing and db.was_logged_out(host))
                 or (existing and (not existing.get("token_hash")
@@ -2370,7 +2440,14 @@ def api_hello():
                            or seat != (existing.get("seat") or ""))
     if identity_change and not fresh_login and not passwordless:
         return jsonify({"ok": False, "session_expired": True,
-                        "msg": "考生身份已更换，请重新填写姓名和座位号"}), 403
+                        "msg": "请重新填写姓名和座位号后登录"}), 403
+
+    # 同一台机器换学生登录：记录日志，方便老师排查。
+    # 旧学生的答卷已按 participant_id 归档，不会被覆盖。
+    if fresh_login and existing and identity_change:
+        db.log(host, "info",
+               f"换考生登录：{existing.get('name') or '—'}（座位 {existing.get('seat') or '—'}）"
+               f" → {name}（座位 {seat}）")
 
     if ex and ex["status"] in ("running", "paused"):
         claim_name = ((existing.get("name") or "").strip()
@@ -2938,7 +3015,8 @@ def api_drawing_upload():
         f.save(dest)
         try:
             size = os.path.getsize(dest)
-            db.save_drawing(eid, host, f"{tag}{ext}", dest, size, kind=kind,
+            rel_path = os.path.relpath(dest, UPLOAD_DIR).replace("\\", "/")
+            db.save_drawing(eid, host, f"{tag}{ext}", rel_path, size, kind=kind,
                             participant_id=pid)
         except PermissionError as exc:
             try:
@@ -5023,6 +5101,120 @@ def active_stats_json():
     return jsonify(_stats_payload(ex["id"]))
 
 
+def _answer_pdf_response(eid, refs=None):
+    ex = db.get_exam(eid)
+    if not ex:
+        return None
+    all_rows = db.full_report(eid)
+    available = {(int(row.get("participant_id") or 0), row.get("hostname") or ""): row
+                 for row in all_rows}
+    if refs:
+        if not isinstance(refs, list) or len(refs) > 200:
+            raise ValueError("一次最多导出 200 名学生的作答原卷")
+        selected, seen = [], set()
+        for ref in refs:
+            if not isinstance(ref, dict):
+                raise ValueError("学生选择格式不正确")
+            try:
+                key = (int(ref.get("participant_id") or 0),
+                       str(ref.get("hostname") or ""))
+            except (TypeError, ValueError):
+                raise ValueError("学生选择格式不正确")
+            if key in available and key not in seen:
+                selected.append(available[key])
+                seen.add(key)
+        if not selected:
+            raise ValueError("未找到选中的学生记录")
+        rows = selected
+    else:
+        rows = all_rows
+    if not rows:
+        raise ValueError("本场还没有学生作答记录")
+
+    questions = db.get_exam_questions(eid)
+    tasks = {task["id"]: task for task in db.exam_tasks(eid)}
+    answer_meta = {(int(item.get("participant_id") or 0), item.get("hostname") or "",
+                    item.get("question_id")): item
+                   for item in db.theory_answer_rows(eid)}
+    submissions = []
+    for item in db.list_submissions(eid):
+        entry = dict(item)
+        task = tasks.get(item.get("task_id") or 0) or {}
+        entry["task_name"] = task.get("name") or ex.get("title") or "实操题"
+        try:
+            detail = json.loads(item.get("detail") or "[]")
+            entry["detail"] = detail if isinstance(detail, list) else []
+        except (TypeError, ValueError):
+            entry["detail"] = []
+        submissions.append(entry)
+
+    per_student = []
+    for row in rows:
+        pid = int(row.get("participant_id") or 0)
+        host = row.get("hostname") or ""
+        answers = db.theory_answers_of(eid, host, pid)
+        student_questions = []
+        for question in questions:
+            item = dict(question)
+            answer = answers.get(question["id"])
+            meta = answer_meta.get((pid, host, question["id"])) or {}
+            if answer is None and not pid:
+                meta = answer_meta.get((0, host, question["id"])) or {}
+            item["student_answer"] = {
+                "answer": answer if answer is not None else "",
+                "correct": bool(meta.get("correct")),
+                "got": meta.get("got", 0),
+            }
+            student_questions.append(item)
+        per_student.append((row, student_questions))
+
+    try:
+        from .answer_pdf import build_answer_pdf
+    except ImportError:
+        from answer_pdf import build_answer_pdf
+    pdf_rows = []
+    for row, items in per_student:
+        pdf_row = dict(row)
+        pdf_row["_questions"] = items
+        pdf_rows.append(pdf_row)
+    output = build_answer_pdf(ex, pdf_rows, questions, submissions,
+                              db.drawings_for(eid), resolver=_resolve_artifact_path)
+    safe = _safe_name(ex.get("title"), "考试")
+    return send_file(output, as_attachment=True,
+                     download_name=f"作答原卷_{safe}.pdf",
+                     mimetype="application/pdf")
+
+
+@app.route("/admin_api/exam/<int:eid>/answers/pdf", methods=["POST"])
+def admin_api_exam_answers_pdf(eid):
+    if not _admin_ok():
+        return _admin_fail("未登录", 401)
+    ex, error = _admin_exam_or_404(eid)
+    if error:
+        return error
+    try:
+        response = _answer_pdf_response(eid, (request.get_json(silent=True) or {}).get("students"))
+    except ValueError as exc:
+        return _admin_fail(str(exc))
+    if response is None:
+        return _admin_fail("考试不存在", 404)
+    return response
+
+
+@app.route("/scores/<int:eid>/answers/pdf", methods=["POST"])
+def scores_answers_pdf(eid):
+    raw = request.form.get("students") or ""
+    try:
+        refs = json.loads(raw) if raw else None
+        response = _answer_pdf_response(eid, refs)
+    except (TypeError, ValueError, json.JSONDecodeError) as exc:
+        flash(str(exc), "err")
+        return redirect(url_for("scores", eid=eid))
+    if response is None:
+        return "考试不存在", 404
+    return response
+
+
 @app.route("/scores/<int:eid>/csv")
 def scores_csv(eid):
     name = f"成绩_exam{eid}.csv"
@@ -5070,22 +5262,22 @@ def scores_xlsx(eid):
     # ---------- ① 成绩汇总 ----------
     ws = wb.active
     ws.title = "成绩汇总"
-    ws.append(["座位号", "姓名", "机器标识", "IP", "理论题", "理论满分",
+    ws.append(["座位号", "姓名", "理论题", "理论满分",
                "实操题", "实操满分", "总分", "已交卷", "文件名"])
     for r in rows:
         ws.append([_spreadsheet_value(value) for value in
-                   [r.get("seat", ""), r.get("name", ""), r["hostname"],
-                    r.get("ip", ""), r["theory"], r["theory_full"],
+                   [r.get("seat", ""), r.get("name", ""),
+                    r["theory"], r["theory_full"],
                     r["practice"] if r["practice"] is not None else "",
                     r["practice_full"], r["total"],
                     "是" if r["submitted"] else "否",
-                    r.get("filename") or ""]])
-    _style_head(ws, 11)
-    _autosize(ws, [10, 14, 20, 14, 9, 9, 9, 9, 9, 9, 34])
+                    _export_filename(r)]])
+    _style_head(ws, 9)
+    _autosize(ws, [10, 14, 9, 9, 9, 9, 9, 9, 34])
 
     # ---------- ② 理论题逐题 ----------
     ws2 = wb.create_sheet("理论题逐题")
-    head = ["座位号", "姓名", "机器标识"]
+    head = ["座位号", "姓名"]
     for i, q in enumerate(qs, 1):
         head.append(f"第{i}题({QTYPE_CN.get(q['qtype'], q['qtype'])}，"
                     f"{q['score']}分)")
@@ -5094,7 +5286,7 @@ def scores_xlsx(eid):
     for r in rows:
         pid = r.get("participant_id") or 0
         ans = db.theory_answers_of(eid, r["hostname"], pid)
-        line = [r.get("seat", ""), r.get("name", ""), r["hostname"]]
+        line = [r.get("seat", ""), r.get("name", "")]
         got = 0.0
         for q in qs:
             a = ans.get(q["id"])
@@ -5107,11 +5299,11 @@ def scores_xlsx(eid):
         line += [round(got, 2), r["theory_full"]]
         ws2.append([_spreadsheet_value(value) for value in line])
     _style_head(ws2, len(head))
-    _autosize(ws2, [10, 14, 20] + [16] * len(qs) + [10, 10])
+    _autosize(ws2, [10, 14] + [16] * len(qs) + [10, 10])
 
     # ---------- ③ 操作题逐题 ----------
     ws3 = wb.create_sheet("操作题逐题")
-    ws3.append(["座位号", "姓名", "机器标识", "操作题", "类型",
+    ws3.append(["座位号", "姓名", "操作题", "类型",
                 "得分", "满分", "是否缺卷", "文件名"])
     subs_by_pid = {}
     for s in subs:
@@ -5125,44 +5317,42 @@ def scores_xlsx(eid):
                 if not s:
                     ws3.append([_spreadsheet_value(value) for value in
                                 [r.get("seat", ""), r.get("name", ""),
-                                 r["hostname"], t["name"],
-                                 t.get("etype", ""), "未交", "", "", ""]])
+                                 t["name"], t.get("etype", ""), "未交", "", "", ""]])
                     continue
                 ws3.append([_spreadsheet_value(value) for value in
                             [r.get("seat", ""), r.get("name", ""),
-                             r["hostname"], t["name"], t.get("etype", ""),
+                             t["name"], t.get("etype", ""),
                              s["score"] if s["score"] is not None else "评分中",
                              s["full"],
                              "缺卷" if (s.get("filename") or "").startswith("（缺卷")
                              else "",
-                             s.get("filename") or ""]])
+                             (s.get("filename") or "").replace(s.get("hostname") or "", "")]])
         else:
             s = group.get(0)
             if s:
                 ws3.append([_spreadsheet_value(value) for value in
-                            [r.get("seat", ""), r.get("name", ""), r["hostname"],
+                            [r.get("seat", ""), r.get("name", ""),
                              ex.get("title", "实操题"), ex.get("etype", ""),
                              s["score"] if s["score"] is not None else "评分中",
                              s["full"],
                              "缺卷" if (s.get("filename") or "").startswith("（缺卷")
                              else "",
-                             s.get("filename") or ""]])
-    _style_head(ws3, 9)
-    _autosize(ws3, [10, 14, 20, 26, 10, 9, 9, 10, 34])
+                             (s.get("filename") or "").replace(s.get("hostname") or "", "")]])
+    _style_head(ws3, 8)
+    _autosize(ws3, [10, 14, 26, 10, 9, 9, 10, 34])
 
     # ---------- ④ 打字统计 ----------
     ws4 = wb.create_sheet("打字统计")
     task_names = {t: (TYPING_TASK_NAME.get(t) or t)
                   for t in TYPING_TASK_ORDER}
-    ws4.append(["座位号", "姓名", "机器标识"] +
+    ws4.append(["座位号", "姓名"] +
                [f"{task_names[t]}(完成/正确率/速度/用时)"
                 for t in TYPING_TASK_ORDER] +
                ["完成项数", "总项数", "总用时(分)", "平均正确率(%)",
                 "平均速度(字/分)", "综合评分(0-100)"])
     for row in typing:
         tk = row.get("tasks") or {}
-        line = [row.get("seat") or "", row.get("name") or row["hostname"],
-                row["hostname"]]
+        line = [row.get("seat") or "", row.get("name") or "未命名"]
         done_n = acc_sum = wpm_sum = sec_sum = 0.0
         n_acc = n_wpm = 0
         for t in TYPING_TASK_ORDER:
@@ -5192,8 +5382,8 @@ def scores_xlsx(eid):
         line += [int(done_n), len(TYPING_TASK_ORDER), round(sec_sum, 1),
                  round(acc, 1), round(wpm, 1), overall]
         ws4.append([_spreadsheet_value(value) for value in line])
-    _style_head(ws4, 3 + len(TYPING_TASK_ORDER) + 6)
-    _autosize(ws4, [10, 14, 20] + [30] * len(TYPING_TASK_ORDER) +
+    _style_head(ws4, 2 + len(TYPING_TASK_ORDER) + 6)
+    _autosize(ws4, [10, 14] + [30] * len(TYPING_TASK_ORDER) +
               [10, 10, 12, 14, 14, 14])
 
     buf = io.BytesIO()
@@ -5219,10 +5409,11 @@ def scores_regrade(eid):
             return redirect(url_for("scores", eid=eid))
         n = 0
         for s in db.list_submissions(eid):
-            if s["saved_path"] and os.path.isfile(s["saved_path"]):
+            path = _resolve_artifact_path(s["saved_path"])
+            if path:
                 # 多题考试按每道题各自的评分规则重评，别统一套 exams.checks
                 checks = db.checks_for_submission(ex, s)
-                enqueue_grade(s["id"], s["saved_path"], checks, s["hostname"],
+                enqueue_grade(s["id"], path, checks, s["hostname"],
                               eid, purpose="regrade")
                 n += 1
         flash(f"已在后台重新评分 {n} 份，稍后刷新本页查看成绩" if n
@@ -5400,8 +5591,8 @@ def scores_plagiarism(eid):
         except ImportError:
             import plagiarism
         subs = db.list_submissions(eid)
-        files = [(s["hostname"], s["saved_path"]) for s in subs
-                 if s["saved_path"] and os.path.isfile(s["saved_path"])]
+        files = [(s["hostname"], _resolve_artifact_path(s["saved_path"])) for s in subs
+                 if _resolve_artifact_path(s["saved_path"])]
         if len(files) < 2:
             flash("至少需要 2 份答卷才能检测")
             return redirect(url_for("scores", eid=eid))
@@ -5432,8 +5623,8 @@ def plagiarism_csv(eid):
         return "考试不存在", 404
     try:
         subs = db.list_submissions(eid)
-        files = [(s["hostname"], s["saved_path"]) for s in subs
-                 if s["saved_path"] and os.path.isfile(s["saved_path"])]
+        files = [(s["hostname"], _resolve_artifact_path(s["saved_path"])) for s in subs
+                 if _resolve_artifact_path(s["saved_path"])]
         all_pairs, _, _ = plagiarism.run(files, _exam_file_type(ex), verbose=False)
         text = io.StringIO(newline="")
         w = csv.DictWriter(text, fieldnames=["学生A", "学生B", "综合相似度",
@@ -5577,9 +5768,10 @@ def _drawing_req_participant():
 def exam_drawing_file(eid, host):
     """查看某个学生的画图作品（老师端）；?kind=beads 看拼豆那份"""
     d = db.drawing_of(eid, host, _drawing_req_kind(), _drawing_req_participant())
-    if not d or not d.get("saved_path") or not os.path.isfile(d["saved_path"]):
+    path = _resolve_artifact_path(d.get("saved_path")) if d else ""
+    if not path:
         return "画图作品不存在（可能还没提交）", 404
-    return send_file(d["saved_path"], as_attachment=False,
+    return send_file(path, as_attachment=False,
                      download_name=_safe_name(d.get("filename"), "画板.png"))
 
 
@@ -5588,16 +5780,17 @@ def exam_drawing_download(eid, host):
     """下载某个学生的画图作品；?kind=beads 下拼豆那份"""
     kind = _drawing_req_kind()
     d = db.drawing_of(eid, host, kind, _drawing_req_participant())
-    if not d or not d.get("saved_path") or not os.path.isfile(d["saved_path"]):
+    path = _resolve_artifact_path(d.get("saved_path")) if d else ""
+    if not path:
         return "画图作品不存在（可能还没提交）", 404
     snap = db.participant_snapshot(eid, _drawing_req_participant()) or {}
     current = db.get_student(host) or {}
     name = _safe_name(snap.get("name") or current.get("name") or host, "学生")
-    ext = os.path.splitext(d["saved_path"])[1].lower()
+    ext = os.path.splitext(path)[1].lower()
     if ext not in (".png", ".jpg", ".jpeg", ".webp"):
         ext = ".png"
     tag = "拼豆" if kind == "beads" else "画板"
-    return send_file(d["saved_path"], as_attachment=True,
+    return send_file(path, as_attachment=True,
                      download_name=f"{name}_{tag}{ext}")
 
 
@@ -5606,8 +5799,8 @@ def submission_file(eid, sid):
     """老师端下载学生的实操答卷原件（评讲时投影他做的东西）"""
     for s in db.list_submissions(eid):
         if s["id"] == sid:
-            p = s.get("saved_path") or ""
-            if not os.path.isfile(p):
+            p = _resolve_artifact_path(s.get("saved_path"))
+            if not p:
                 return "答卷文件不存在（这题可能没做，或文件已被删除）", 404
             return send_file(p, as_attachment=True,
                              download_name=_safe_name(s.get("filename"), "答卷"))
@@ -5743,7 +5936,11 @@ def _review_payload(eid):
         slot = per[q["id"]]
         right_n, wrong_n = len(slot["right"]), len(slot["wrong"])
         answered_n = right_n + wrong_n
-        blank_n = max(0, len(submitted_hosts) - answered_n)
+        answered_keys = {(r.get("participant_id") or 0, r.get("host"))
+                         for r in slot["right"] + slot["wrong"]}
+        blank = [who(host, "", False, pid) for pid, host in sorted(submitted_hosts)
+                 if (pid, host) not in answered_keys]
+        blank_n = len(blank)
         rate = round(right_n / answered_n * 100, 1) if answered_n else None
         std_letters = set()
         if q["qtype"] in ("single", "multi"):
@@ -5760,6 +5957,7 @@ def _review_payload(eid):
             "answer_text": _answer_text(q),
             "category": q["category"] or "",
             "score": q["score"], "right": slot["right"], "wrong": slot["wrong"],
+            "blank": blank,
             "right_n": right_n, "wrong_n": wrong_n, "blank_n": blank_n,
             "rate": rate,
         })
@@ -5876,10 +6074,19 @@ def _review_payload(eid):
                         + ("（拼豆）" if (d.get("kind") or "draw") == "beads"
                            else "")}
                for d in drawings]
+    drawing_sections = []
+    for kind, title in (("draw", "画图题"), ("beads", "拼豆题")):
+        items = [{"drawing": d, "index": index}
+                 for index, d in enumerate(drawings)
+                 if (d.get("kind") or "draw") == kind]
+        if items:
+            drawing_sections.append({"kind": kind, "title": title,
+                                     "items": items})
     return {
         "exam": ex, "qs": qs, "cards": cards,
         "task_cards": task_cards, "typing_rows": typing_rows,
         "drawings": drawings, "draw_js": draw_js,
+        "drawing_sections": drawing_sections,
         "has_typing": "typing" in _selected_types(ex),
         "has_practice": "practice" in _selected_types(ex),
         "has_drawing": "drawing" in _selected_types(ex),

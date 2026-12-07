@@ -540,19 +540,21 @@ def now():
     return time.time()
 
 
-def log(hostname, level, msg):
+def log(hostname, level, msg, c=None):
     global _log_writes
     level = str(level or "info")[:20]
     if level not in ("debug", "info", "warn", "error"):
         level = "info"
-    with _transaction() as c:
-        c.execute("INSERT INTO logs(hostname,level,msg,created_at) VALUES(?,?,?,?)",
-                  (str(hostname or "")[:128], level, str(msg or "")[:2000], now()))
-        _log_writes += 1
-        if _log_writes % 50 == 0:
-            c.execute("DELETE FROM logs WHERE created_at<?", (now() - LOG_RETENTION_SECONDS,))
-            c.execute("""DELETE FROM logs WHERE id NOT IN
-                         (SELECT id FROM logs ORDER BY id DESC LIMIT ?)""", (LOG_MAX_ROWS,))
+    if c is None:
+        with _transaction() as conn:
+            return log(hostname, level, msg, conn)
+    c.execute("INSERT INTO logs(hostname,level,msg,created_at) VALUES(?,?,?,?)",
+              (str(hostname or "")[:128], level, str(msg or "")[:2000], now()))
+    _log_writes += 1
+    if _log_writes % 50 == 0:
+        c.execute("DELETE FROM logs WHERE created_at<?", (now() - LOG_RETENTION_SECONDS,))
+        c.execute("""DELETE FROM logs WHERE id NOT IN
+                     (SELECT id FROM logs ORDER BY id DESC LIMIT ?)""", (LOG_MAX_ROWS,))
 
 
 def get_logs(limit=200):
@@ -751,6 +753,9 @@ def start_exam(eid, klass, passwordless=False):
         if other:
             return False, "请先结束其他考试"
         ts = now()
+        # 新一场考试自动移除上一场遗留的离线机器，避免旧名单混入本场监控和导出。
+        # 参与快照、理论和实操成绩不依赖 students，历史考试数据不会丢失。
+        _clear_offline_students(c, ts)
         c.execute("""UPDATE exams SET klass=?, passwordless=?, status='running',
                      phase='theory', start_at=?, phase_at=?, paused_at=NULL
                      WHERE id=? AND status='draft'""",
@@ -1208,8 +1213,46 @@ def _migrate():
                   "ON submissions(exam_id, participant_id)")
     except Exception:
         pass
+    _migrate_legacy_student_ids(c)
     c.commit()
     c.close()
+
+
+def _migrate_legacy_student_ids(c):
+    """
+    启动时清理旧的机器名身份：
+    - 有 MAC 的旧记录 → 迁移到 PC-{MAC}（如果新标识未被占用）
+    - 新标识已存在 → 保留新记录，删除旧的重复记录（历史答卷不删）
+    """
+    rows = c.execute("""SELECT hostname, mac, ip, name, seat, token_hash,
+                              participant_id, participant_exam_id, exam_id
+                       FROM students WHERE hostname NOT LIKE 'PC-%' AND mac<>''""").fetchall()
+    for row in rows:
+        old_host = row["hostname"]
+        mac = re.sub(r"[^0-9A-Fa-f]", "", row["mac"] or "").upper()
+        if len(mac) != 12 or mac in ("000000000000", "FFFFFFFFFFFF"):
+            continue
+        new_id = "PC-" + mac
+        existing = c.execute("SELECT 1 FROM students WHERE hostname=?", (new_id,)).fetchone()
+        if existing:
+            # 新标识已存在：旧记录是重复的，删除学生表中的旧行。
+            # 历史答卷/participant 不删，评讲按 participant_id 仍能查到。
+            c.execute("DELETE FROM students WHERE hostname=?", (old_host,))
+            continue
+        # 新标识未被占用：迁移学生记录
+        try:
+            c.execute("UPDATE students SET hostname=? WHERE hostname=?",
+                      (new_id, old_host))
+            # 同步当前考试关联表的 hostname（历史 participant 保持不变）
+            for tbl in ("theory_answers", "submissions", "typing_results",
+                        "drawing_submissions", "exam_participants"):
+                try:
+                    c.execute(f"UPDATE {tbl} SET hostname=? WHERE hostname=?",
+                              (new_id, old_host))
+                except Exception:
+                    pass
+        except Exception as e:
+            logging.warning("旧学生标识迁移失败 %s -> %s: %s", old_host, new_id, e)
 
 
 def _migrate_student_id(new_id, mac, source_ip=""):
@@ -1548,24 +1591,30 @@ def list_students():
     return out
 
 
+def _clear_offline_students(c, current_time=None):
+    """在事务内清理离线机器，返回机器数；历史参与快照和成绩不受影响。"""
+    current_time = current_time or now()
+    cutoff = current_time - ONLINE_TIMEOUT
+    rows = c.execute("""SELECT hostname FROM students
+                        WHERE last_seen IS NULL OR last_seen<=?""",
+                     (cutoff,)).fetchall()
+    hosts = [r["hostname"] for r in rows]
+    for hostname in hosts:
+        c.execute("INSERT OR REPLACE INTO student_logouts(hostname,created_at) VALUES(?,?)",
+                  (hostname, current_time))
+        c.execute("DELETE FROM command_targets WHERE hostname=?", (hostname,))
+        c.execute("""DELETE FROM students WHERE hostname=?
+                     AND (last_seen IS NULL OR last_seen<=?)""",
+                  (hostname, cutoff))
+    c.execute("""DELETE FROM commands WHERE status='pending' AND NOT EXISTS
+                 (SELECT 1 FROM command_targets ct WHERE ct.command_id=commands.id)""")
+    return len(hosts)
+
+
 def clear_offline_students():
     """把掉线的学生机记录清掉（在线的保留），返回清了几台。"""
     with _transaction() as c:
-        cutoff = now() - ONLINE_TIMEOUT
-        rows = c.execute("""SELECT hostname FROM students
-                            WHERE last_seen IS NULL OR last_seen<=?""",
-                         (cutoff,)).fetchall()
-        hosts = [r["hostname"] for r in rows]
-        for hostname in hosts:
-            c.execute("INSERT OR REPLACE INTO student_logouts(hostname,created_at) VALUES(?,?)",
-                      (hostname, now()))
-            c.execute("DELETE FROM command_targets WHERE hostname=?", (hostname,))
-            c.execute("""DELETE FROM students WHERE hostname=?
-                         AND (last_seen IS NULL OR last_seen<=?)""",
-                      (hostname, cutoff))
-        c.execute("""DELETE FROM commands WHERE status='pending' AND NOT EXISTS
-                     (SELECT 1 FROM command_targets ct WHERE ct.command_id=commands.id)""")
-    return len(hosts)
+        return _clear_offline_students(c)
 
 
 def clear_students():
@@ -2775,6 +2824,53 @@ def participant_snapshot(exam_id, participant_id):
     return dict(row) if row else None
 
 
+def resume_participant(exam_id, new_host, name, seat, ip="", c=None):
+    """
+    跨机器断点续考：同考试 + 同姓名 + 同座位 → 复用原 participant_id。
+    迁移作答记录到新机器，并作废旧机器令牌，防止双端同时作答。
+    返回 (participant_id, old_host)；无需续考时返回 (0, "")。
+    """
+    name = (name or "").strip()
+    seat = (seat or "").strip()
+    if not name:
+        return 0, ""
+    if c is None:
+        with _transaction() as conn:
+            return resume_participant(exam_id, new_host, name, seat, ip, conn)
+    with _global_lock:
+        old = c.execute("""SELECT id, hostname FROM exam_participants
+                           WHERE exam_id=? AND name=? AND seat=? AND hostname<>?
+                           ORDER BY id LIMIT 1""",
+                        (int(exam_id), name, seat, new_host)).fetchone()
+        if not old:
+            return 0, ""
+        pid, old_host = int(old["id"]), old["hostname"]
+        # 新机器当前绑定了其他考生：拒绝覆盖（防串人）
+        current = c.execute("""SELECT p.name, p.seat FROM students s
+                               JOIN exam_participants p
+                                 ON p.id=s.participant_id AND p.exam_id=s.participant_exam_id
+                               WHERE s.hostname=?""", (new_host,)).fetchone()
+        if current and (current["name"] != name or current["seat"] != seat):
+            return 0, ""
+        # 迁移参与记录到新机器
+        c.execute("""UPDATE exam_participants
+                     SET hostname=?, ip=CASE WHEN ?<>'' THEN ? ELSE ip END,
+                         last_seen=? WHERE id=? AND exam_id=?""",
+                  (new_host, ip, ip, now(), pid, int(exam_id)))
+        # 迁移该考生在本场的所有作答/提交记录
+        for tbl in ("theory_answers", "submissions", "typing_results",
+                    "drawing_submissions"):
+            try:
+                c.execute(f"""UPDATE {tbl} SET hostname=?
+                              WHERE exam_id=? AND participant_id=? AND hostname<>?""",
+                          (new_host, int(exam_id), pid, new_host))
+            except Exception as e:
+                logging.warning("续考迁移 %s 失败: %s", tbl, e)
+        # 作废旧机器令牌：旧端心跳会收到 session_expired
+        c.execute("UPDATE students SET token_hash='' WHERE hostname=?", (old_host,))
+        return pid, old_host
+
+
 def participants_for(exam_id):
     """这场考试的参与名单快照：[{hostname, name, seat, ip, first_seen, last_seen}]"""
     c = conn()
@@ -3775,7 +3871,7 @@ def theory_answer_rows(exam_id):
     全班逐条作答记录（评讲页用）：[{question_id, hostname, participant_id, answer, correct}]
     """
     c = conn()
-    rows = c.execute("""SELECT question_id, hostname, participant_id, answer, correct
+    rows = c.execute("""SELECT question_id, hostname, participant_id, answer, correct, got
                         FROM theory_answers WHERE exam_id=?""",
                      (exam_id,)).fetchall()
     c.close()
@@ -4433,15 +4529,16 @@ def export_full_csv(exam_id, out_path):
     pf = practice_full_of(exam_id)
     with open(out_path, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f)
-        w.writerow(["座位号", "姓名", "机器名", "IP", "理论题", "理论满分",
+        w.writerow(["座位号", "姓名", "理论题", "理论满分",
                     "实操题", "实操满分", "总分", "已交卷", "文件名"])
         for r in rows:
             w.writerow([csv_safe_value(value) for value in
                         [r.get("seat", ""), r.get("name", ""),
-                         r["hostname"], r["ip"], r["theory"], r["theory_full"],
+                         r["theory"], r["theory_full"],
                          r["practice"] if r["practice"] is not None else "",
                          r["practice_full"] if r["practice_full"] else pf,
-                         r["total"], "是" if r["submitted"] else "否", r["filename"]]])
+                         r["total"], "是" if r["submitted"] else "否",
+                         (r.get("filename") or "").replace(r.get("hostname") or "", "")]])
     return out_path
 
 

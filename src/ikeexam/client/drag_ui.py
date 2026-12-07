@@ -48,7 +48,7 @@ class DragBoard(tk.Frame):
         super().__init__(parent, bg=BG)
         self.items = [str(x) for x in (items or [])]
         self.slots = [str(x) for x in (slots or [])]
-        self.layout = "horizontal" if layout == "horizontal" else "grid"
+        self.layout = layout if layout in ("horizontal", "flowchart") else "grid"
         self.on_change = on_change
         self.image_getter = image_getter
         self.photos = {}                 # 字母 -> PhotoImage（异步到货）
@@ -90,8 +90,8 @@ class DragBoard(tk.Frame):
 
     # ---------- 布局 ----------
     def _slot_cols(self):
-        if self.layout == "horizontal":
-            return min(len(self.slots), 5) or 1
+        if self.layout in ("horizontal", "flowchart"):
+            return 1
         return 2 if len(self.slots) <= 4 else 3
 
     def _item_cols(self):
@@ -119,22 +119,49 @@ class DragBoard(tk.Frame):
 
         # ---- 槽位区（上）----
         cols = self._slot_cols()
-        sw = (w - pad * 2 - gap * (cols - 1)) / cols
-        sh = 112 if self.layout == "horizontal" else 92
-        self.slot_boxes = {}
-        for i in range(len(self.slots)):
-            r, col = divmod(i, cols)
-            x0 = pad + col * (sw + gap)
-            y0 = pad + r * (sh + gap)
-            box = (x0, y0, x0 + sw, y0 + sh)
-            self.slot_boxes[i + 1] = box
-            c.create_rectangle(*box, fill=_UI["lemon"], outline=LINE, width=2,
-                               tags=("slot", f"slot{i + 1}"))
-            label = f"{i + 1}. {self.slots[i]}"
-            c.create_text(x0 + 10, y0 + 12, anchor="nw", width=sw - 20,
-                          text=label, fill=GRAY,
-                          font=(FONT, 12, "bold"), tags=("slot_label",))
-        slots_h = pad + ((len(self.slots) + cols - 1) // cols) * (sh + gap)
+        if self.layout == "flowchart":
+            # 流程图：竖向节点 + 向下箭头，节点宽度适中、文字居中
+            sw = min(560, w - pad * 2)
+            sh = 88
+            sx = (w - sw) / 2
+            self.slot_boxes = {}
+            for i in range(len(self.slots)):
+                x0 = sx
+                y0 = pad + i * (sh + 28)
+                box = (x0, y0, x0 + sw, y0 + sh)
+                self.slot_boxes[i + 1] = box
+                c.create_rectangle(*box, fill=_UI["lemon"], outline=LINE, width=2,
+                                   tags=("slot", f"slot{i + 1}"))
+                label = f"{i + 1}. {self.slots[i]}"
+                c.create_text((x0 + x0 + sw) / 2, y0 + sh / 2,
+                              text=label, fill=GRAY,
+                              font=(FONT, 12, "bold"), width=sw - 24,
+                              justify="center", tags=("slot_label",))
+                # 箭头连到下一个节点
+                if i < len(self.slots) - 1:
+                    ax = (x0 + x0 + sw) / 2
+                    ay0 = y0 + sh + 3
+                    ay1 = y0 + sh + 23
+                    c.create_line(ax, ay0, ax, ay1, fill=BLUE, width=2,
+                                  arrow="last", tags=("flow_arrow",))
+            slots_h = pad + len(self.slots) * (sh + 28) - 28
+        else:
+            sw = (w - pad * 2 - gap * (cols - 1)) / cols
+            sh = 112 if self.layout == "horizontal" else 92
+            self.slot_boxes = {}
+            for i in range(len(self.slots)):
+                r, col = divmod(i, cols)
+                x0 = pad + col * (sw + gap)
+                y0 = pad + r * (sh + gap)
+                box = (x0, y0, x0 + sw, y0 + sh)
+                self.slot_boxes[i + 1] = box
+                c.create_rectangle(*box, fill=_UI["lemon"], outline=LINE, width=2,
+                                   tags=("slot", f"slot{i + 1}"))
+                label = f"{i + 1}. {self.slots[i]}"
+                c.create_text(x0 + 10, y0 + 12, anchor="nw", width=sw - 20,
+                              text=label, fill=GRAY,
+                              font=(FONT, 12, "bold"), tags=("slot_label",))
+            slots_h = pad + ((len(self.slots) + cols - 1) // cols) * (sh + gap)
 
         # ---- 备选区（下）----
         tray_y = slots_h + 8
@@ -263,7 +290,8 @@ class DragBoard(tk.Frame):
         if not cur:
             return
         cx = (box[0] + box[2]) / 2 - (cur[0] + cur[2]) / 2
-        cy = (box[1] + box[3]) / 2 + 12 - (cur[1] + cur[3]) / 2
+        offset = 6 if self.layout == "flowchart" else 12
+        cy = (box[1] + box[3]) / 2 + offset - (cur[1] + cur[3]) / 2
         self.canvas.move(f"item{letter}", cx, cy)
         self.canvas.itemconfig(f"rect{letter}", outline=GREEN)
         self.item_state[letter] = ("slot", slot)

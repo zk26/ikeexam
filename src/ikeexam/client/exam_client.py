@@ -195,6 +195,30 @@ class Config:
                           flush=True)
                 except Exception:
                     pass
+        # 无论配置文件是否存在/损坏，都必须有稳定的机器唯一标识。
+        # 否则服务端会回退到 Windows 机器名，Ghost 克隆机重名后互相覆盖。
+        # 还要校验：Ghost 克隆可能把 config.json 一起克隆，导致多台机器
+        # 共享同一个 client_id → 服务端令牌互相覆盖 → 凭证无效。
+        current_mac = (Api.local_mac() or "").replace(":", "").upper()
+        has_valid_mac = (len(current_mac) == 12
+                         and current_mac not in ("000000000000", "FFFFFFFFFFFF"))
+        expected_id = "PC-" + current_mac if has_valid_mac else ""
+        if not self.client_id or not self.client_id.startswith("PC-"):
+            self.client_id = expected_id or self._new_client_id()
+            self._save_quiet()
+        elif has_valid_mac and self.client_id != expected_id:
+            # 存储的 ID 与当前网卡 MAC 不符：说明配置被克隆或换过网卡
+            old_id = self.client_id
+            self.client_id = expected_id
+            # 身份变了，旧 token 不能再用（服务端会按新机器重新签发）
+            self.token = ""
+            self.token_origin = ""
+            self._save_quiet()
+            try:
+                print(f"[config] 机器标识已更新: {old_id} -> {expected_id}",
+                      flush=True)
+            except Exception:
+                pass
 
     def _load_credentials(self):
         try:
@@ -1413,7 +1437,7 @@ class ExamClient:
           服务器重启需要几十秒，50 台机器每 3 秒重试一次
           会制造大量无效流量。退避让重试逐渐稀疏，服务器一起来就能接上。
 
-        为什么失败 2 次才判定断线：
+        为什么失败 3 次才判定断线：
           偶发抖动（网络一个丢包）不该弹「连接已断开」吓到学生。
         """
         while not self._stop.is_set():
@@ -1492,8 +1516,8 @@ class ExamClient:
 
             except Exception as e:
                 self.conn["fails"] += 1
-                # 失败 2 次以上才认定断线，避免偶发抖动误报
-                if self.conn["fails"] >= 2 and self.conn["online"]:
+                # 连续 3 次失败才认定断线，避免服务器短暂繁忙造成误报。
+                if self.conn["fails"] >= 3 and self.conn["online"]:
                     self._set_online(False, f"连接断开: {e}")
                 self._log("error", f"心跳失败({self.conn['fails']}): {e}")
 

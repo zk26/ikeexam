@@ -261,31 +261,34 @@
 
 {% if has_drawing %}
 <!-- ==================== 画板创作（勾了就讲：作品投影讲评） ==================== -->
-<h2 id="sec-drawing" style="margin:22px 0 10px">画图作品（{{ drawings|length }} 份，含画板 / 拼豆）</h2>
+<h2 id="sec-drawing" style="margin:22px 0 10px">画图作品（{{ drawings|length }} 份）</h2>
 <div class="card">
 {% if drawings %}
   <p class="muted" style="margin:0 0 10px">
     点缩略图<b>放大投影讲评</b>（键盘 ← → 切换上一个/下一个，Esc 关闭）。
   </p>
+  {% for section in drawing_sections %}
+  <h3 style="margin:16px 0 10px;color:var(--brand)">{{ section.title }}（{{ section['items']|length }} 份）</h3>
   <div style="display:flex;gap:14px;flex-wrap:wrap">
-    {% for d in drawings %}
+    {% for entry in section['items'] %}
+    {% set d = entry.drawing %}
     <div style="width:230px">
-      <a href="javascript:void(0)" onclick="openDraw({{ loop.index0 }})"
+      <a href="javascript:void(0)" onclick="openDraw({{ entry.index }})"
          title="点开投影讲评">
         <img src="/exam/{{ exam.id }}/drawing/{{ d.hostname }}?kind={{ d.kind or 'draw' }}&participant_id={{ d.participant_id or 0 }}"
-             alt="{{ d.name or d.hostname }} 的画图作品"
+             alt="{{ d.name or d.hostname }} 的{{ section.title }}作品"
              style="width:100%;height:150px;object-fit:contain;background:var(--line-2);
                     border:1px solid var(--line);border-radius:var(--r-s)">
       </a>
       <div class="muted" style="margin-top:4px;font-size:13px">
         <b>{{ d.seat }} {{ d.name or d.hostname }}</b>
-        {% if (d.kind or 'draw') == 'beads' %}· 拼豆{% endif %}
         · {{ (d.size / 1024) | round(1) }} KB
         <a href="/exam/{{ exam.id }}/drawing/{{ d.hostname }}/download?kind={{ d.kind or 'draw' }}&participant_id={{ d.participant_id or 0 }}">下载</a>
       </div>
     </div>
     {% endfor %}
   </div>
+  {% endfor %}
 {% else %}
   <div class="empty">还没有同学提交画板作品。</div>
 {% endif %}

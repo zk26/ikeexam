@@ -17,6 +17,9 @@ body{font-family:"Microsoft YaHei","PingFang SC",sans-serif;
 .head .clock{margin-left:auto;font-size:2.2rem;font-weight:700;
      font-family:Consolas,monospace;color:#38bdf8}
 .head .clock.over{color:#f87171}
+.head .wallclock{margin-left:auto;font-size:1.35rem;font-weight:600;
+     color:#e2e8f0;font-variant-numeric:tabular-nums;white-space:nowrap}
+.head .clock{margin-left:0}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:16px}
 .stat{background:#111c30;border:1px solid #1e293b;border-radius:12px;
       padding:14px;text-align:center}
@@ -52,6 +55,7 @@ body{font-family:"Microsoft YaHei","PingFang SC",sans-serif;
     {% if exam %}{{ '考试已结束' if exam.status == 'stopped' else ('已暂停' if exam.status == 'paused' else phase_cn) }}
     {% else %}等待考试开始{% endif %}
   </span>
+  <span class="wallclock" id="wallclock">----年--月--日 --:--:--</span>
   {% if remaining is not none and exam and exam.status == 'running' %}
     <span class="clock" id="clock" data-left="{{ remaining }}">--:--</span>
   {% elif exam and exam.status == 'paused' %}
@@ -214,7 +218,18 @@ function drawDist(dist) {
   }, true);
 }
 
-/* ---------- 倒计时（本地每秒走） ---------- */
+/* ---------- 当前时间 + 倒计时（本地每秒走） ---------- */
+function twoDigits(value) { return value < 10 ? '0' + value : String(value); }
+function tickWallClock() {
+  var el = document.getElementById('wallclock');
+  if (!el) return;
+  var now = new Date();
+  el.textContent = now.getFullYear() + '年' + twoDigits(now.getMonth() + 1) + '月'
+    + twoDigits(now.getDate()) + '日 ' + twoDigits(now.getHours()) + ':'
+    + twoDigits(now.getMinutes()) + ':' + twoDigits(now.getSeconds());
+}
+tickWallClock();
+setInterval(tickWallClock, 1000);
 var clockEl = document.getElementById('clock');
 var left = clockEl ? parseInt(clockEl.dataset.left || '-1', 10) : -1;
 var clockTimer = null;

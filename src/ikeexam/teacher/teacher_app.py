@@ -974,12 +974,14 @@ class MainWindow:
         self.question_page = QuestionBank(self)
         self.practice_page = PracticeBank(self)
         self.student_page = StudentManager(self)
+        self.screen_page = ScreenShortcut(self)
         self.pages = (self.exam_page, self.question_page,
-                      self.practice_page, self.student_page)
+                      self.practice_page, self.student_page, self.screen_page)
         self.notebook.add(self.exam_page, text="考试管理")
         self.notebook.add(self.question_page, text="理论题库")
         self.notebook.add(self.practice_page, text="实操题库")
         self.notebook.add(self.student_page, text="学生机")
+        self.notebook.add(self.screen_page, text="大屏")
 
         bottom = tk.Frame(self.root, bg=CARD, highlightbackground=LINE,
                           highlightthickness=2)
@@ -3492,7 +3494,7 @@ class QuestionEditor:
         self.layout_var = tk.StringVar(value="网格布局")
         self.layout_box = ttk.Combobox(
             self.drag_frame, textvariable=self.layout_var, state="readonly",
-            values=("网格布局", "横向流程"), width=12)
+            values=("网格布局", "横向流程", "流程图布局"), width=12)
         self.layout_box.grid(row=0, column=1, sticky="w", pady=(0, 4))
         self.controls.append(self.layout_box)
         ttk.Label(self.drag_frame, text="拖拽槽位（每行一个）").grid(
@@ -3571,8 +3573,10 @@ class QuestionEditor:
         payload = json_object(question.get("payload"), {})
         slots = payload.get("slots") or question.get("slots") or []
         self.slots_text.insert("1.0", "\n".join(str(item) for item in slots))
-        self.layout_var.set("横向流程" if payload.get("layout") == "horizontal"
-                            else "网格布局")
+        self.layout_var.set({
+            "horizontal": "横向流程",
+            "flowchart": "流程图布局",
+        }.get(payload.get("layout"), "网格布局"))
 
     def _slots(self):
         text = self.slots_text.get("1.0", "end").strip()
@@ -3621,8 +3625,11 @@ class QuestionEditor:
             "expected_output": self.expected_text.get("1.0", "end").strip()
                                if qtype == "code" else "",
             "slots": self._slots() if qtype == "drag" else [],
-            "layout": ("horizontal" if self.layout_var.get() == "横向流程"
-                       else "grid") if qtype == "drag" else "",
+            "layout": ({
+                "网格布局": "grid",
+                "横向流程": "horizontal",
+                "流程图布局": "flowchart",
+            }.get(self.layout_var.get(), "grid") if qtype == "drag" else ""),
         }
 
     def _save(self):
@@ -3965,6 +3972,34 @@ class StudentEditPrompt:
         self.top.destroy()
 
 
+class ScreenShortcut(PageBase):
+    def __init__(self, main):
+        super().__init__(main, "大屏")
+        self._build()
+
+    def _build(self):
+        holder = ttk.Frame(self, padding=36)
+        holder.pack(expand=True)
+        ttk.Label(holder, text="考试大屏", font=(FONT, 24, "bold")).pack(pady=(0, 10))
+        ttk.Label(holder, text="实时显示当前时间、考试倒计时、交卷进度和成绩分布。",
+                  style="Muted.TLabel").pack(pady=(0, 20))
+        self.open_btn = self.add_action(make_button(
+            holder, "打开大屏网页", self._open_screen, accent=True))
+        self.open_btn.pack(ipadx=24, ipady=10)
+        self.url_var = tk.StringVar(value=f"{self.api.base.rstrip('/')}/screen")
+        entry = ttk.Entry(holder, textvariable=self.url_var, width=48,
+                          state="readonly", justify="center")
+        entry.pack(pady=(14, 0))
+        ttk.Label(holder, text="可在浏览器中全屏显示，或直接投屏到教室大屏。",
+                  style="Muted.TLabel").pack(pady=(14, 0))
+
+    def _open_screen(self):
+        url = f"{self.api.base.rstrip('/')}/screen"
+        self.url_var.set(url)
+        if not webbrowser.open(url):
+            mb.showinfo("打开大屏", f"请手动在浏览器打开：\n{url}", parent=self.main.root)
+
+
 class StudentManager(PageBase):
     def __init__(self, main):
         super().__init__(main, "学生机")
@@ -3985,6 +4020,12 @@ class StudentManager(PageBase):
         self.auto_check = self.add_action(ttk.Checkbutton(
             bar, text="每 2 秒自动刷新", variable=self.auto_var))
         self.auto_check.pack(side="left", padx=12)
+        self.btn_clear_all = self.add_action(make_button(
+            bar, "清空学生列表", lambda: self._clear_students("all"), danger=True))
+        self.btn_clear_all.pack(side="right", padx=4)
+        self.btn_clear_offline = self.add_action(make_button(
+            bar, "清理离线学生", lambda: self._clear_students("offline")))
+        self.btn_clear_offline.pack(side="right", padx=4)
         self.btn_reset = self.add_action(make_button(
             bar, "清除学生登录", self._reset, danger=True))
         self.btn_reset.pack(side="right")
@@ -4103,6 +4144,28 @@ class StudentManager(PageBase):
                        controls=self.action_controls(),
                        busy_text="正在修改学生信息…")
 
+    def _clear_students(self, mode):
+        if self.app.busy:
+            return
+        if mode == "all":
+            message = ("确定清空全部学生机列表吗？\n学生需要重新登录，"
+                       "历史考试参与名单和成绩不会删除。")
+        else:
+            message = "确定清理所有离线学生机吗？在线学生和历史考试成绩不受影响。"
+        if not mb.askyesno("清理学生列表", message, parent=self.main.root):
+            return
+
+        def success(result):
+            if result.get("ok"):
+                count = result.get("cleared")
+                text = "学生机列表已清空" if count == "all" else f"已清理 {count} 台离线学生机"
+                self.main.after_change(text)
+            else:
+                self.main.show_failure(result, "清理失败")
+
+        self.main.task(lambda: self.api.clear_students(mode), success,
+                       controls=self.action_controls(), busy_text="正在清理学生列表…")
+
     def _reset(self):
         student = self._selected()
         if not student or self.app.busy:
@@ -4169,6 +4232,8 @@ class ScoresWindow:
         self.exam = exam
         self.eid = exam["id"]
         self.controls = []
+        self.rows = []
+        self.row_refs = {}
         self.top = tk.Toplevel(main.root)
         self.top.title(f"考试成绩 · {exam.get('title', '')}")
         self.top.transient(main.root)
@@ -4202,8 +4267,9 @@ class ScoresWindow:
             ("座位", "姓名", "机器标识", "IP", "理论", "实操", "总分",
              "交卷", "在线", "答卷文件"),
             (56, 84, 170, 118, 66, 66, 66, 56, 52, 220),
-            stretch="filename", height=14)
+            stretch="filename", height=14, selectmode="extended")
         holder.grid(row=2, column=0, sticky="nsew")
+        self.tree.bind("<Button-3>", lambda event: self._context_menu(event))
         bar = ttk.Frame(outer)
         bar.grid(row=3, column=0, sticky="ew", pady=(8, 0))
         self.export_var = tk.StringVar(value="csv")
@@ -4215,6 +4281,10 @@ class ScoresWindow:
         self.export_btn = make_button(bar, "导出文件", self._export)
         self.export_btn.pack(side="left")
         self.controls.extend((self.export_box, self.export_btn))
+        self.pdf_btn = make_button(bar, "导出所选原卷 PDF",
+                                   lambda: self._export_answer_pdf(True))
+        self.pdf_btn.pack(side="left", padx=5)
+        self.controls.append(self.pdf_btn)
         refresh = make_button(bar, "刷新成绩", self._load)
         self.controls.append(refresh)
         refresh.pack(side="left", padx=5)
@@ -4241,9 +4311,13 @@ class ScoresWindow:
 
     def _populate(self, result):
         self.tree.delete(*self.tree.get_children())
-        for index, row in enumerate(result.get("rows") or []):
+        self.rows = list(result.get("rows") or [])
+        self.row_refs = {}
+        for index, row in enumerate(self.rows):
             iid = str(row.get("participant_id") or
                       f"host-{row.get('hostname') or index}-{index}")
+            self.row_refs[iid] = {"participant_id": row.get("participant_id") or 0,
+                                  "hostname": row.get("hostname") or ""}
             self.tree.insert("", "end", iid=iid,
                              values=(
                                  row.get("seat") or "—", row.get("name") or "—",
@@ -4261,6 +4335,55 @@ class ScoresWindow:
                  f"平均分 {summary.get('avg_pct', 0)}% · 最高 {summary.get('max', 0)} 分 · "
                  f"及格率 {summary.get('pass_rate', 0)}% · "
                  f"当前在线 {stats.get('online', 0)} 人")
+
+    def _context_menu(self, event):
+        row = self.tree.identify_row(event.y)
+        if not row:
+            return
+        if row not in self.tree.selection():
+            self.tree.selection_set(row)
+        menu = tk.Menu(self.tree, tearoff=0)
+        menu.add_command(label="导出所选学生作答原卷 PDF",
+                         command=lambda: self._export_answer_pdf(True))
+        menu.add_command(label="导出全班作答原卷 PDF",
+                         command=lambda: self._export_answer_pdf(False))
+        menu.add_separator()
+        menu.add_command(label="刷新成绩", command=self._load)
+        menu.tk_popup(event.x_root, event.y_root)
+
+    def _export_answer_pdf(self, selected_only):
+        if self.app.busy:
+            return
+        refs = [self.row_refs[item] for item in self.tree.selection()
+                if item in self.row_refs]
+        if selected_only and not refs:
+            mb.showinfo("导出作答原卷", "请先选择一名或多名学生（Ctrl / Shift 多选）。",
+                        parent=self.top)
+            return
+        desktop = os.path.join(os.path.expanduser("~"), "Desktop")
+        initial_dir = desktop if os.path.isdir(desktop) else os.getcwd()
+        initial = safe_filename(self.exam.get("title") or f"exam{self.eid}")
+        initial += "_所选作答原卷.pdf" if selected_only else "_全班作答原卷.pdf"
+        path = filedialog.asksaveasfilename(
+            parent=self.top, title="保存作答原卷 PDF", initialdir=initial_dir,
+            initialfile=initial, defaultextension=".pdf",
+            filetypes=[("PDF 文件", "*.pdf"), ("所有文件", "*.*")])
+        if not path:
+            return
+
+        def work():
+            return self.api.export_answer_pdf(self.eid, refs, output_path=path)
+
+        def success(result):
+            if result.get("ok"):
+                self.tip.configure(text="作答原卷 PDF 已导出", foreground=GREEN)
+                mb.showinfo("导出完成", f"文件已保存：\n{result.get('path', path)}",
+                            parent=self.top)
+            else:
+                self.main.show_failure(result, "导出失败")
+
+        self.app.task(work, success, controls=self.controls,
+                      busy_text="正在生成作答原卷 PDF…")
 
     def _export(self):
         if not self.app.busy:

@@ -21,7 +21,7 @@
 - **自动评分**：理论题即时判分；实操题按评分规则解析 docx/xlsx/pptx 自动打分
 - **考试控制**：开始 / 暂停 / 切换阶段 / 结束，学生端心跳同步、断线自动重连
 - **防作弊**：定时查杀违禁进程、锁屏加固（可选严格模式）
-- **成绩导出**：CSV / Excel 明细、按班级打包答卷、抄袭检测
+- **成绩导出**：CSV / Excel 明细（脱敏，不含机器标识和 IP）、按班级打包答卷、单个/多个学生 PDF 作答原卷（含画图与拼豆）、抄袭检测
 - **自动发现**：学生端 UDP 广播自动找到服务器，无需写死 IP
 - **可视化配置**：评分规则、打字练习、画板题和拖拽槽位均通过表单配置，无需编写 JSON
 - **评讲与图表**：网页端和老师桌面端均支持逐题评讲、正确率分析、分数段、排名和实操评分点图表
@@ -72,7 +72,7 @@
 
 ```bash
 # 1. 安装依赖
-pip install flask openpyxl python-docx python-pptx pyyaml psutil pillow
+pip install flask openpyxl python-docx python-pptx pyyaml psutil pillow reportlab
 
 # 2. 启动服务端（Linux 部署；老师用浏览器访问网页后台）
 python src/ikeexam/server/app.py

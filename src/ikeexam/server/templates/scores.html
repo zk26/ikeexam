@@ -49,7 +49,9 @@
   </tr></thead>
   <tbody>
   {% for r in rows %}
-  <tr>
+  <tr class="answer-row" data-pid="{{ r.participant_id or 0 }}"
+      data-host="{{ r.hostname }}" data-name="{{ r.name or '未命名' }}"
+      title="右键导出该生原卷；Ctrl / Shift 点击可多选">
     <td>{{ r.seat or '-' }}</td>
     <td><b>{{ r.name or '-' }}</b></td>
     <td class="mono">{{ r.hostname }}</td>
@@ -79,6 +81,18 @@
   </tbody>
 </table>
 </div>
+<div id="answerMenu" style="display:none;position:fixed;z-index:120;background:#fff;
+     border:1px solid var(--line);border-radius:8px;box-shadow:3px 3px 0 rgba(39,50,74,.18);
+     padding:4px;min-width:210px">
+  <button class="btn ghost sm" style="width:100%;text-align:left" onclick="exportSelectedAnswers()">
+    导出所选学生作答原卷 PDF</button>
+  <button class="btn ghost sm" style="width:100%;text-align:left" onclick="exportAllAnswers()">
+    导出全班作答原卷 PDF</button>
+</div>
+<form id="answerPdfForm" method="post" action="/scores/{{ exam.id }}/answers/pdf" style="display:none">
+  <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+  <input type="hidden" name="students" id="answerPdfStudents" value="">
+</form>
 </div>
 
 <!-- ================= 数据可视化 ================= -->
@@ -129,6 +143,56 @@
 
 {% block script %}
 <script>
+(function () {
+  var style = document.createElement('style');
+  style.textContent = '.answer-row{cursor:pointer}.answer-row.selected{background:#e7f3ef!important}';
+  document.head.appendChild(style);
+  var rows = Array.prototype.slice.call(document.querySelectorAll('.answer-row'));
+  var selected = new Set();
+  var anchor = null;
+  var menu = document.getElementById('answerMenu');
+  function paint() {
+    rows.forEach(function (row) { row.classList.toggle('selected', selected.has(row)); });
+  }
+  function selectOne(row) { selected.clear(); selected.add(row); anchor = row; paint(); }
+  rows.forEach(function (row, index) {
+    row.addEventListener('click', function (event) {
+      if (event.ctrlKey || event.metaKey) {
+        if (selected.has(row)) selected.delete(row); else selected.add(row);
+        anchor = row;
+      } else if (event.shiftKey && anchor) {
+        var start = rows.indexOf(anchor), end = rows.indexOf(row);
+        for (var i = Math.min(start, end); i <= Math.max(start, end); i++) selected.add(rows[i]);
+      } else {
+        selectOne(row);
+      }
+      paint();
+    });
+    row.addEventListener('contextmenu', function (event) {
+      event.preventDefault();
+      if (!selected.has(row)) selectOne(row);
+      menu.style.display = 'block';
+      menu.style.left = Math.min(event.pageX, window.innerWidth - 225) + 'px';
+      menu.style.top = Math.min(event.pageY, window.innerHeight - 100) + 'px';
+    });
+  });
+  document.addEventListener('click', function (event) {
+    if (!menu.contains(event.target)) menu.style.display = 'none';
+  });
+  window.addEventListener('resize', function () { menu.style.display = 'none'; });
+  window.exportSelectedAnswers = function () {
+    var refs = rows.filter(function (row) { return selected.has(row); }).map(function (row) {
+      return {participant_id: parseInt(row.dataset.pid, 10) || 0, hostname: row.dataset.host};
+    });
+    if (!refs.length) { alert('请先选择一名或多名学生（Ctrl / Shift 多选）。'); return; }
+    document.getElementById('answerPdfStudents').value = JSON.stringify(refs);
+    document.getElementById('answerPdfForm').submit();
+  };
+  window.exportAllAnswers = function () {
+    document.getElementById('answerPdfStudents').value = '';
+    document.getElementById('answerPdfForm').submit();
+  };
+})();
 function refreshScores() {
   document.getElementById('lastUpdated').textContent = '正在刷新…';
   location.reload();

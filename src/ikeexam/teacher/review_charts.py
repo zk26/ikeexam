@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """老师端评讲与图表窗口。"""
+import math
 import ntpath
 import os
 import tkinter as tk
@@ -28,22 +29,31 @@ LINE = _UI["border"]
 
 
 def _safe_drawing_path(value):
+    """解析画图路径，兼容新旧格式并限制在 uploads/drawing 目录内。"""
     if not isinstance(value, str) or not value or "\x00" in value:
-        return None
-    if value.startswith(("\\\\", "//")) or ntpath.splitdrive(value)[0]:
-        return None
-    if not ntpath.isabs(value) or ntpath.basename(value).count(":"):
         return None
     if os.path.splitext(value)[1].lower() not in (".png", ".jpg", ".jpeg"):
         return None
-    try:
-        root = os.path.realpath(os.path.join(runtime.UPLOAD_DIR, "drawing"))
-        path = os.path.realpath(value)
-        if os.path.commonpath((root, path)) != root:
-            return None
-    except (OSError, ValueError):
-        return None
-    return path
+    root = os.path.realpath(os.path.join(runtime.UPLOAD_DIR, "drawing"))
+    candidates = []
+    # 相对路径：uploads/drawing/...
+    if not os.path.isabs(value):
+        candidates.append(os.path.join(root, value))
+        candidates.append(os.path.join(runtime.UPLOAD_DIR, value))
+    else:
+        # 旧绝对路径：先按原路径找，再取 uploads 后的部分
+        candidates.append(value)
+        parts = value.replace("\\", "/").split("/uploads/", 1)
+        if len(parts) == 2:
+            candidates.append(os.path.join(runtime.UPLOAD_DIR, parts[1]))
+    for candidate in candidates:
+        try:
+            path = os.path.realpath(candidate)
+            if os.path.commonpath((root, path)) == root and os.path.isfile(path):
+                return path
+        except (OSError, ValueError):
+            continue
+    return None
 
 
 def _iconify(win):
@@ -99,10 +109,10 @@ class ReviewWindow:
         self.top.title(f"试卷评讲 · {exam.get('title', '')}")
         self.top.transient(main.root)
         width, height = ui_theme.fit_window(
-            self.top, 1240, min(800, self.top.winfo_screenheight() - 60))
+            self.top, 1440, min(860, self.top.winfo_screenheight() - 60))
         self.top.geometry(f"{width}x{height}")
-        self.top.minsize(min(1000, self.top.winfo_screenwidth() - 40),
-                         min(660, self.top.winfo_screenheight() - 40))
+        self.top.minsize(min(1100, self.top.winfo_screenwidth() - 40),
+                         min(700, self.top.winfo_screenheight() - 40))
         self.top.configure(bg=BG)
         _iconify(self.top)
         self.top.protocol("WM_DELETE_WINDOW", self._close)
@@ -115,7 +125,7 @@ class ReviewWindow:
         outer = ttk.Frame(self.top, padding=16)
         outer.pack(fill="both", expand=True)
         outer.columnconfigure(0, weight=1)
-        outer.rowconfigure(2, weight=1)
+        outer.rowconfigure(3, weight=1)
         head = ttk.Frame(outer)
         head.grid(row=0, column=0, sticky="ew")
         ttk.Label(head, text=self.exam.get("title") or "试卷评讲",
@@ -125,8 +135,28 @@ class ReviewWindow:
         self.summary = ttk.Label(outer, text="", style="Muted.TLabel")
         self.summary.grid(row=1, column=0, sticky="w", pady=6)
 
+        # 数据概览卡片
+        self.stat_cards = {}
+        stats_frame = ttk.Frame(outer)
+        stats_frame.grid(row=2, column=0, sticky="ew", pady=(0, 10))
+        for col in range(4):
+            stats_frame.columnconfigure(col, weight=1)
+        for col, (key, label, color) in enumerate((
+                ("attended", "参考人数", BLUE),
+                ("submitted", "已交卷", GREEN),
+                ("avg_score", "平均得分", ORANGE),
+                ("question_count", "题目数量", _UI["purple"]))):
+            card = ttk.Frame(stats_frame, padding=10, relief="solid", borderwidth=1)
+            card.grid(row=0, column=col, sticky="nsew", padx=(0, 6))
+            ttk.Label(card, text=label, style="Muted.TLabel").pack(anchor="w")
+            var = tk.StringVar(value="—")
+            value_label = ttk.Label(card, textvariable=var,
+                                    font=(FONT, 20, "bold"), foreground=color)
+            value_label.pack(anchor="w", pady=(4, 0))
+            self.stat_cards[key] = var
+
         bar = ttk.Frame(outer)
-        bar.grid(row=3, column=0, sticky="ew", pady=(8, 0))
+        bar.grid(row=4, column=0, sticky="ew", pady=(8, 0))
         ttk.Label(bar, text="理论题排序").pack(side="left")
         self.sort_var = tk.StringVar(value="卷面顺序")
         sort_box = ttk.Combobox(bar, textvariable=self.sort_var, width=12,
@@ -151,7 +181,7 @@ class ReviewWindow:
 
         self.notebook = ttk.Notebook(outer, style="Main.TNotebook")
         self.notebook.enable_traversal()
-        self.notebook.grid(row=2, column=0, sticky="nsew")
+        self.notebook.grid(row=3, column=0, sticky="nsew")
         self._build_theory(ttk.Frame(self.notebook, padding=8))
         self._build_practice(ttk.Frame(self.notebook, padding=8))
         self._build_typing(ttk.Frame(self.notebook, padding=8))
@@ -159,24 +189,56 @@ class ReviewWindow:
 
     def _build_theory(self, frame):
         self.notebook.add(frame, text="理论题")
-        frame.rowconfigure(2, weight=1)
-        frame.columnconfigure(0, weight=1)
+        frame.rowconfigure(1, weight=1)
+        frame.columnconfigure(0, weight=2)
+        frame.columnconfigure(1, weight=3)
+        # 左侧题目列表
+        left = ttk.Frame(frame)
+        left.grid(row=1, column=0, sticky="nsew", padx=(0, 8))
+        left.rowconfigure(1, weight=1)
+        left.columnconfigure(0, weight=1)
+        ttk.Label(left, text="双击题目显示/收起答案 · 点击查看详情",
+                  style="Muted.TLabel").grid(row=0, column=0, sticky="w", pady=(0, 4))
         holder, self.theory_tree = _tree(
-            frame, ("no", "type", "category", "stem", "right", "wrong", "blank",
-                    "rate", "answer"),
-            ("题号", "题型", "分类", "题干", "做对", "做错", "没答", "正确率", "答案"),
-            (52, 76, 96, 430, 58, 58, 58, 80, 260), stretch="stem")
-        holder.grid(row=0, column=0, sticky="nsew")
+            left, ("no", "type", "stem", "rate", "answer"),
+            ("题号", "题型", "题干", "正确率", "答案"),
+            (52, 76, 360, 80, 200), stretch="stem")
+        self.theory_tree.tag_configure("rate-high", foreground="#15803D")
+        self.theory_tree.tag_configure("rate-mid", foreground="#B45309")
+        self.theory_tree.tag_configure("rate-low", foreground="#DC2626")
+        holder.grid(row=1, column=0, sticky="nsew")
         self.theory_tree.bind("<<TreeviewSelect>>", lambda event: self._theory_detail())
         self.theory_tree.bind("<Double-1>", lambda event: self._toggle_answer())
-        ttk.Label(frame, text="双击题目或“答案”列可显示/收起正确答案。",
-                  style="Muted.TLabel").grid(row=1, column=0, sticky="w", pady=4)
-        self.theory_detail = _text(frame, 8)
-        self.theory_detail.grid(row=2, column=0, sticky="nsew", pady=(4, 0))
+        # 右侧详情
+        right = ttk.LabelFrame(frame, text="题目详情", padding=8)
+        right.grid(row=1, column=1, sticky="nsew")
+        right.rowconfigure(1, weight=3)
+        right.rowconfigure(4, weight=2)
+        right.columnconfigure(0, weight=1)
+        nav = ttk.Frame(right)
+        nav.grid(row=0, column=0, sticky="ew", pady=(0, 6))
+        ttk.Button(nav, text="← 上一题", command=self._prev_theory).pack(side="left")
+        ttk.Button(nav, text="下一题 →", command=self._next_theory).pack(side="left", padx=4)
+        ttk.Button(nav, text="显示答案", command=self._toggle_answer).pack(side="right")
+        self.theory_detail = _text(right, 10)
+        self.theory_detail.grid(row=1, column=0, sticky="nsew", pady=(0, 6))
+        self.rate_canvas = tk.Canvas(right, height=126, bg=CARD,
+                                     highlightthickness=0, cursor="hand2")
+        self.rate_canvas.grid(row=2, column=0, sticky="ew")
+        self.rate_canvas.bind("<Configure>", lambda event: self._draw_rate_chart())
+        self.rate_canvas.bind("<Button-1>", self._rate_chart_click)
+        self.result_title = ttk.Label(right, text="点击圆图查看做对 / 做错学生",
+                                      style="Muted.TLabel")
+        self.result_title.grid(row=3, column=0, sticky="w", pady=(4, 2))
+        result_holder, self.result_tree = _tree(
+            right, ("seat", "name", "answer", "result"),
+            ("座位", "姓名", "作答", "判定"), (50, 80, 180, 60),
+            stretch="answer", height=5)
+        result_holder.grid(row=4, column=0, sticky="nsew")
 
     def _build_practice(self, frame):
         self.notebook.add(frame, text="实操题")
-        frame.rowconfigure(2, weight=1)
+        frame.rowconfigure(3, weight=1)
         frame.columnconfigure(0, weight=1)
         holder, self.practice_tree = _tree(
             frame, ("task", "seat", "name", "score", "full", "state", "file"),
@@ -186,8 +248,13 @@ class ReviewWindow:
         self.practice_tree.bind("<<TreeviewSelect>>", lambda event: self._practice_detail())
         ttk.Label(frame, text="选择一行查看该生实操评分点明细。",
                   style="Muted.TLabel").grid(row=1, column=0, sticky="w", pady=4)
+        detail_bar = ttk.Frame(frame)
+        detail_bar.grid(row=2, column=0, sticky="ew", pady=(4, 2))
+        ttk.Button(detail_bar, text="打开所选答卷",
+                   command=self._open_practice_file).pack(side="left")
         self.practice_detail = _text(frame, 8)
-        self.practice_detail.grid(row=2, column=0, sticky="nsew", pady=(4, 0))
+        self.practice_detail.grid(row=3, column=0, sticky="nsew", pady=(2, 0))
+        frame.rowconfigure(3, weight=1)
 
     def _build_typing(self, frame):
         self.notebook.add(frame, text="打字排名")
@@ -238,10 +305,22 @@ class ReviewWindow:
 
     def _populate(self, result):
         self.cards = list(result.get("cards") or [])
+        attended = int(result.get("n_attended") or 0)
+        submitted = int(result.get("n_submitted") or 0)
+        # 理论平均得分：按每题正确率 × 分值估算
+        avg_score = 0.0
+        for card in self.cards:
+            rate = card.get("rate")
+            if rate is not None:
+                avg_score += float(card.get("score") or 0) * float(rate) / 100.0
+        self.stat_cards["attended"].set(f"{attended} 人")
+        self.stat_cards["submitted"].set(f"{submitted} 人")
+        self.stat_cards["avg_score"].set(f"{avg_score:.1f} 分")
+        self.stat_cards["question_count"].set(f"{len(self.cards)} 题")
         self.summary.configure(
             text=f"理论满分 {result.get('total_score', 0)} · "
-                 f"参考 {result.get('n_attended', 0)} 人 · "
-                 f"已交卷 {result.get('n_submitted', 0)} 人 · "
+                 f"参考 {attended} 人 · "
+                 f"已交卷 {submitted} 人 · "
                  f"答案默认隐藏，双击题目可显示")
         self._render_theory()
         self._render_practice(result.get("task_cards") or [])
@@ -259,15 +338,17 @@ class ReviewWindow:
         for card in cards:
             qid = card["q"]["id"]
             shown = qid in self.visible_answers
-            self.theory_tree.insert("", "end", iid=str(qid), values=(
-                card.get("no"), card.get("qtype"), card.get("category") or "—",
-                (card["q"].get("stem") or "")[:160], card.get("right_n", 0),
-                card.get("wrong_n", 0), card.get("blank_n", 0),
-                f"{card.get('rate')}%" if card.get("rate") is not None else "—",
+            rate = card.get("rate")
+            rate_tag = ("rate-high" if rate is not None and rate >= 80 else
+                        "rate-mid" if rate is not None and rate >= 50 else "rate-low")
+            self.theory_tree.insert("", "end", iid=str(qid), tags=(rate_tag,), values=(
+                card.get("no"), card.get("qtype"),
+                (card["q"].get("stem") or "")[:120],
+                f"{rate}%" if rate is not None else "—",
                 card.get("answer_text") if shown else "双击显示"))
         if not cards:
-            self.theory_tree.insert("", "end", values=("—", "—", "—",
-                                                       "没有符合条件的题目", "—", "—", "—", "—", "—"))
+            self.theory_tree.insert("", "end", values=("—", "—",
+                                                       "没有符合条件的题目", "—", "—"))
 
     def _selected_card(self):
         selected = self.theory_tree.selection()
@@ -289,36 +370,145 @@ class ReviewWindow:
         self.theory_tree.selection_set(str(qid))
         self._theory_detail()
 
+    def _prev_theory(self):
+        selected = self.theory_tree.selection()
+        children = list(self.theory_tree.get_children())
+        if not children:
+            return
+        index = children.index(selected[0]) if selected and selected[0] in children else 0
+        index = max(0, index - 1)
+        self.theory_tree.selection_set(children[index])
+        self.theory_tree.see(children[index])
+        self._theory_detail()
+
+    def _next_theory(self):
+        selected = self.theory_tree.selection()
+        children = list(self.theory_tree.get_children())
+        if not children:
+            return
+        index = children.index(selected[0]) if selected and selected[0] in children else -1
+        index = min(len(children) - 1, index + 1)
+        self.theory_tree.selection_set(children[index])
+        self.theory_tree.see(children[index])
+        self._theory_detail()
+
     def _all_answers(self, show):
         self.visible_answers = {card["q"]["id"] for card in self.cards} if show else set()
         self._render_theory()
         self._theory_detail()
 
+    def _draw_rate_chart(self):
+        canvas = getattr(self, "rate_canvas", None)
+        if canvas is None:
+            return
+        canvas.delete("all")
+        self._rate_ranges = []
+        card = self._selected_card()
+        width = max(320, canvas.winfo_width())
+        center_x, center_y, radius = 82, 58, 47
+        if not card:
+            canvas.create_text(width / 2, 58, text="请选择一道题目", fill=GRAY,
+                               font=(FONT, 10))
+            return
+        counts = (("right", int(card.get("right_n") or 0), GREEN, "做对"),
+                  ("wrong", int(card.get("wrong_n") or 0), RED, "做错"),
+                  ("blank", int(card.get("blank_n") or 0), GRAY, "没答"))
+        total = sum(item[1] for item in counts)
+        start = 0
+        for kind, count, color, _label in counts:
+            extent = count / total * 360 if total else 0
+            if extent:
+                canvas.create_arc((center_x - radius, center_y - radius,
+                                   center_x + radius, center_y + radius),
+                                  start=start - 90, extent=extent, fill=color,
+                                  outline=CARD, width=2, tags=("result-" + kind,))
+                self._rate_ranges.append((start, start + extent, kind))
+                canvas.tag_bind("result-" + kind, "<Button-1>",
+                                lambda _event, key=kind: self._show_result_students(key))
+            start += extent
+        canvas.create_oval((center_x - 29, center_y - 29,
+                            center_x + 29, center_y + 29), fill=CARD, outline=CARD)
+        rate = card.get("rate")
+        canvas.create_text(center_x, center_y - 3,
+                           text=f"{rate}%" if rate is not None else "—",
+                           fill=INK, font=(FONT, 18, "bold"))
+        canvas.create_text(center_x, center_y + 17, text="正确率", fill=GRAY,
+                           font=(FONT, 9))
+        legend_x = max(170, width - 125)
+        for index, (kind, count, color, label) in enumerate(counts):
+            y = 27 + index * 28
+            canvas.create_rectangle(legend_x, y - 7, legend_x + 12, y + 5,
+                                    fill=color, outline=color)
+            canvas.create_text(legend_x + 19, y, anchor="w",
+                               text=f"{label} {count} 人", fill=INK,
+                               font=(FONT, 10), tags=("result-" + kind,))
+            canvas.tag_bind("result-" + kind, "<Button-1>",
+                            lambda _event, key=kind: self._show_result_students(key))
+
+    def _rate_chart_click(self, event):
+        canvas = getattr(self, "rate_canvas", None)
+        if canvas is None:
+            return
+        center_x, center_y = 82, 58
+        distance = math.hypot(event.x - center_x, event.y - center_y)
+        if distance > 49 or distance < 28:
+            return
+        angle = (math.degrees(math.atan2(event.y - center_y,
+                                        event.x - center_x)) + 90) % 360
+        for start, end, kind in getattr(self, "_rate_ranges", []):
+            if start <= angle < end:
+                self._show_result_students(kind)
+                return
+
+    def _show_result_students(self, kind):
+        card = self._selected_card()
+        if not card:
+            return
+        labels = {"right": "做对", "wrong": "做错", "blank": "没答"}
+        rows = card.get(kind) or []
+        self.result_title.configure(
+            text=f"第 {card.get('no')} 题 · {labels.get(kind, kind)}学生（{len(rows)} 人）")
+        self.result_tree.delete(*self.result_tree.get_children())
+        for index, row in enumerate(rows):
+            self.result_tree.insert("", "end", iid=str(index), values=(
+                row.get("seat") or "—", row.get("name") or row.get("host") or "—",
+                row.get("answer") or "（未作答）", labels.get(kind, kind)))
+        if not rows:
+            self.result_tree.insert("", "end", values=("—", "无", "—", "—"))
+
     def _theory_detail(self):
         card = self._selected_card()
         if not card:
             self.theory_detail.delete("1.0", "end")
+            self._draw_rate_chart()
+            self.result_tree.delete(*self.result_tree.get_children())
             return
         q = card["q"]
-        lines = [f"第 {card.get('no')} 题 · {card.get('qtype')} · {card.get('score')} 分",
-                 q.get("stem") or ""]
-        for option in q.get("options") or []:
-            lines.append(str(option))
+        rate = card.get("rate")
+        lines = [
+            f"第 {card.get('no')} 题 · {card.get('qtype')} · {card.get('score')} 分",
+            f"正确率：{rate}%　做对 {card.get('right_n', 0)} 人　"
+            f"做错 {card.get('wrong_n', 0)} 人　没答 {card.get('blank_n', 0)} 人",
+            "─" * 40,
+            q.get("stem") or "",
+        ]
+        # 选项：显示答案时给正确项加标记
+        answer = str(card.get("answer_text") or "").strip()
+        for i, option in enumerate(q.get("options") or []):
+            letter = chr(65 + i)
+            marker = ""
+            if q["id"] in self.visible_answers and letter in answer:
+                marker = "  ← 正确答案"
+            lines.append(f"{letter}. {option}{marker}")
         if q["id"] in self.visible_answers:
-            lines.extend(["", f"正确答案：{card.get('answer_text')}"])
+            lines.extend(["", f"正确答案：{answer}"])
         else:
-            lines.extend(["", "正确答案已隐藏，双击题目可显示。"])
-        lines.extend(["", f"做对 {card.get('right_n', 0)} 人：",
-                      "、".join(f"{w.get('seat') or '—'} {w.get('name') or w.get('host')}"
-                                for w in card.get("right") or []) or "无",
-                      f"做错 {card.get('wrong_n', 0)} 人："])
-        for w in card.get("wrong") or []:
-            lines.append(f"{w.get('seat') or '—'} {w.get('name') or w.get('host')}：{w.get('answer') or '（空）'}")
-        if not card.get("wrong"):
-            lines.append("无")
-        lines.append(f"交卷但没答 {card.get('blank_n', 0)} 人")
+            lines.extend(["", "正确答案已隐藏，点击「显示答案」或双击题目查看。"])
+        lines.extend(["", "点击下方圆图的“做对 / 做错 / 没答”区域，可查看对应学生明细。"])
         self.theory_detail.delete("1.0", "end")
         self.theory_detail.insert("1.0", "\n".join(lines))
+        self._draw_rate_chart()
+        self._show_result_students("wrong")
 
     def _update_detail_font(self):
         size = 22 if self.project_var.get() else 10
@@ -357,6 +547,18 @@ class ReviewWindow:
             lines.append("暂无评分点明细")
         self.practice_detail.insert("1.0", "\n".join(lines))
 
+    def _open_practice_file(self):
+        selected = self.practice_tree.selection()
+        row = self.practice_details.get(selected[0]) if selected else None
+        if not row or not row.get("has_file"):
+            mb.showinfo("提示", "该生没有可打开的实操答卷文件。", parent=self.top)
+            return
+        # 优先用服务端的文件接口打开（兼容路径迁移）
+        import webbrowser
+        sid = row.get("sid")
+        url = f"{self.api.base}/exam/{self.eid}/submission/{sid}/file"
+        webbrowser.open(url)
+
     def _render_typing(self, rows):
         self.typing_tree.delete(*self.typing_tree.get_children())
         self.typing_details = {}
@@ -394,32 +596,45 @@ class ReviewWindow:
                       style="Muted.TLabel", justify="center").grid(
                           row=0, column=0, columnspan=3, sticky="nsew", pady=48)
             return
-        for index, drawing in enumerate(drawings):
-            card = ttk.Frame(self.drawing_area, padding=8)
-            card.grid(row=index // 3, column=index % 3, sticky="nsew", padx=8, pady=8)
-            self.drawing_area.rowconfigure(index // 3, weight=1)
-            path = _safe_drawing_path(drawing.get("saved_path"))
-            photo = None
-            if path:
-                try:
-                    with Image.open(path) as source:
-                        image = source.convert("RGB")
-                    image.thumbnail((240, 160), Image.Resampling.LANCZOS)
-                    photo = ImageTk.PhotoImage(image)
-                except Exception:
-                    photo = None
-            if photo:
-                self.drawing_photos.append(photo)
-                label = tk.Label(card, image=photo, bg=CARD, cursor="hand2")
-                label.pack()
-                label.bind("<Double-1>", lambda event, item=drawing: self._open_drawing(item))
-            else:
-                tk.Label(card, text="图片无法预览", bg=CARD, fg=GRAY,
-                         width=28, height=10).pack()
-            name = f"{drawing.get('seat') or '—'} {drawing.get('name') or drawing.get('hostname') or '—'}"
-            if drawing.get("kind") == "beads":
-                name += " · 拼豆"
-            tk.Label(card, text=name, bg=CARD, fg=INK, font=(FONT, 10)).pack(pady=4)
+        section_row = 0
+        for kind, title in (("draw", "画图题"), ("beads", "拼豆题")):
+            group = [item for item in drawings if (item.get("kind") or "draw") == kind]
+            if not group:
+                continue
+            ttk.Label(self.drawing_area, text=f"{title}（{len(group)} 份）",
+                      font=(FONT, 13, "bold"), foreground=BLUE).grid(
+                          row=section_row, column=0, columnspan=3,
+                          sticky="w", padx=8, pady=(12, 4))
+            content = ttk.Frame(self.drawing_area)
+            content.grid(row=section_row + 1, column=0, columnspan=3,
+                         sticky="nsew", padx=4, pady=4)
+            for column in range(3):
+                content.columnconfigure(column, weight=1)
+            for index, drawing in enumerate(group):
+                card = ttk.Frame(content, padding=8)
+                card.grid(row=index // 3, column=index % 3, sticky="nsew", padx=8, pady=8)
+                content.rowconfigure(index // 3, weight=1)
+                path = _safe_drawing_path(drawing.get("saved_path"))
+                photo = None
+                if path:
+                    try:
+                        with Image.open(path) as source:
+                            image = source.convert("RGB")
+                        image.thumbnail((240, 160), Image.Resampling.LANCZOS)
+                        photo = ImageTk.PhotoImage(image)
+                    except Exception:
+                        photo = None
+                if photo:
+                    self.drawing_photos.append(photo)
+                    label = tk.Label(card, image=photo, bg=CARD, cursor="hand2")
+                    label.pack()
+                    label.bind("<Double-1>", lambda event, item=drawing: self._open_drawing(item))
+                else:
+                    tk.Label(card, text="图片无法预览", bg=CARD, fg=GRAY,
+                             width=28, height=10).pack()
+                name = f"{drawing.get('seat') or '—'} {drawing.get('name') or drawing.get('hostname') or '—'}"
+                tk.Label(card, text=name, bg=CARD, fg=INK, font=(FONT, 10)).pack(pady=4)
+            section_row += 2
 
     def _open_drawing(self, drawing):
         win = tk.Toplevel(self.top)

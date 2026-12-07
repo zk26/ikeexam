@@ -450,6 +450,19 @@ class AdminAPI:
         return self._req("POST", self._path("students", "reset-token"),
                          {"hostname": hostname})
 
+    def clear_students(self, mode="offline"):
+        return self._req("POST", self._path("students", "clear"),
+                         {"mode": mode})
+
+    def export_answer_pdf(self, eid, students, timeout=120, output_path=None):
+        body = json.dumps({"students": list(students or [])}, ensure_ascii=False).encode("utf-8")
+        if len(body) > MAX_JSON_BYTES:
+            return {"ok": False, "msg": "导出请求超过大小限制"}
+        return self._perform(
+            "POST", self._path("exam", int(eid), "answers", "pdf"), body=body,
+            headers={"Content-Type": "application/json; charset=utf-8"},
+            timeout=timeout, binary=True, output_path=output_path)
+
     # 与路由命名一致的可读别名，便于维护和外部调用。
     exam_questions = set_exam_questions
     exam_practice = set_exam_practice

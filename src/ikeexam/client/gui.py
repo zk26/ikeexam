@@ -379,6 +379,8 @@ class App:
 
     def apply_state(self, force=False):
         """幂等：已经在正确的页面就什么都不做（不重建 = 不丢题号、不卡顿）"""
+        if getattr(self.client, "conn", {}).get("online"):
+            self._set_banner(True)
         # 普通考试在登录页等待本人确认；老师开启免密码考试时允许自动切页。
         if not force and self._current_page() in ("login", "connecting"):
             ex = self.client.state.get("exam") or {}
@@ -969,6 +971,7 @@ class App:
 
     def _on_connected(self):
         """连接成功后：没考试就在等待页，有考试按状态进对应页面"""
+        self._set_banner(True)
         exam = self.client.state.get("exam") or {}
         # 普通考试仍等待本人登录；免密码考试由老师开考时直接确认身份。
         if self._current_page() == "login" and not exam.get("passwordless"):
