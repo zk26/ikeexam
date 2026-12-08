@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/logo.png" width="130" alt="iKeExam logo">
+<img src="docs/logo.png?v=2" width="130" alt="iKeExam logo">
 
 # iKeExam 考试中心
 
