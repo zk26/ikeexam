@@ -261,6 +261,10 @@ class AdminAPI:
     def exam(self, eid):
         return self._req("GET", self._path("exam", int(eid)))
 
+    def exam_detail(self, eid):
+        """考试详情：进行中、已结束也能只读查看试卷题目。"""
+        return self._req("GET", self._path("exam", int(eid), "detail"))
+
     def create_exam(self, data):
         return self._req("POST", self._path("exams"), data)
 

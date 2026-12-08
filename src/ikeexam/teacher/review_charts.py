@@ -85,7 +85,7 @@ def _tree(parent, columns, headings, widths, stretch=None, height=12):
 
 
 def _text(parent, height=8):
-    widget = tk.Text(parent, height=height, wrap="word", font=(FONT, 10),
+    widget = tk.Text(parent, height=height, wrap="word", font=(FONT, ui_theme.fs(10)),
                      bg=CARD, fg=INK, relief="solid", borderwidth=1,
                      highlightthickness=0)
     ui_theme.bind_mousewheel(widget, widget)
@@ -107,7 +107,8 @@ class ReviewWindow:
         self.drawing_photos = []
         self.top = tk.Toplevel(main.root)
         self.top.title(f"试卷评讲 · {exam.get('title', '')}")
-        self.top.transient(main.root)
+        # 不用 transient：Windows 上 transient 窗口只有关闭按钮，没有最大化和最小化。
+        self.top.resizable(True, True)
         width, height = ui_theme.fit_window(
             self.top, 1440, min(860, self.top.winfo_screenheight() - 60))
         self.top.geometry(f"{width}x{height}")
@@ -129,7 +130,7 @@ class ReviewWindow:
         head = ttk.Frame(outer)
         head.grid(row=0, column=0, sticky="ew")
         ttk.Label(head, text=self.exam.get("title") or "试卷评讲",
-                  font=(FONT, 16, "bold")).pack(side="left")
+                  font=(FONT, ui_theme.fs(16), "bold")).pack(side="left")
         self.tip = ttk.Label(head, text="正在加载评讲数据…", style="Muted.TLabel")
         self.tip.pack(side="right")
         self.summary = ttk.Label(outer, text="", style="Muted.TLabel")
@@ -151,7 +152,7 @@ class ReviewWindow:
             ttk.Label(card, text=label, style="Muted.TLabel").pack(anchor="w")
             var = tk.StringVar(value="—")
             value_label = ttk.Label(card, textvariable=var,
-                                    font=(FONT, 20, "bold"), foreground=color)
+                                    font=(FONT, ui_theme.fs(20), "bold"), foreground=color)
             value_label.pack(anchor="w", pady=(4, 0))
             self.stat_cards[key] = var
 
@@ -408,7 +409,7 @@ class ReviewWindow:
         center_x, center_y, radius = 82, 58, 47
         if not card:
             canvas.create_text(width / 2, 58, text="请选择一道题目", fill=GRAY,
-                               font=(FONT, 10))
+                               font=(FONT, ui_theme.fs(10)))
             return
         counts = (("right", int(card.get("right_n") or 0), GREEN, "做对"),
                   ("wrong", int(card.get("wrong_n") or 0), RED, "做错"),
@@ -431,9 +432,9 @@ class ReviewWindow:
         rate = card.get("rate")
         canvas.create_text(center_x, center_y - 3,
                            text=f"{rate}%" if rate is not None else "—",
-                           fill=INK, font=(FONT, 18, "bold"))
+                           fill=INK, font=(FONT, ui_theme.fs(18), "bold"))
         canvas.create_text(center_x, center_y + 17, text="正确率", fill=GRAY,
-                           font=(FONT, 9))
+                           font=(FONT, ui_theme.fs(9)))
         legend_x = max(170, width - 125)
         for index, (kind, count, color, label) in enumerate(counts):
             y = 27 + index * 28
@@ -441,7 +442,7 @@ class ReviewWindow:
                                     fill=color, outline=color)
             canvas.create_text(legend_x + 19, y, anchor="w",
                                text=f"{label} {count} 人", fill=INK,
-                               font=(FONT, 10), tags=("result-" + kind,))
+                               font=(FONT, ui_theme.fs(10)), tags=("result-" + kind,))
             canvas.tag_bind("result-" + kind, "<Button-1>",
                             lambda _event, key=kind: self._show_result_students(key))
 
@@ -602,7 +603,7 @@ class ReviewWindow:
             if not group:
                 continue
             ttk.Label(self.drawing_area, text=f"{title}（{len(group)} 份）",
-                      font=(FONT, 13, "bold"), foreground=BLUE).grid(
+                      font=(FONT, ui_theme.fs(13), "bold"), foreground=BLUE).grid(
                           row=section_row, column=0, columnspan=3,
                           sticky="w", padx=8, pady=(12, 4))
             content = ttk.Frame(self.drawing_area)
@@ -633,7 +634,7 @@ class ReviewWindow:
                     tk.Label(card, text="图片无法预览", bg=CARD, fg=GRAY,
                              width=28, height=10).pack()
                 name = f"{drawing.get('seat') or '—'} {drawing.get('name') or drawing.get('hostname') or '—'}"
-                tk.Label(card, text=name, bg=CARD, fg=INK, font=(FONT, 10)).pack(pady=4)
+                tk.Label(card, text=name, bg=CARD, fg=INK, font=(FONT, ui_theme.fs(10))).pack(pady=4)
             section_row += 2
 
     def _open_drawing(self, drawing):
@@ -678,10 +679,10 @@ class BarChart(tk.Canvas):
         height = max(self.winfo_height(), 220)
         if self.title:
             self.create_text(16, 18, text=self.title, anchor="w", fill=INK,
-                             font=(FONT, 11, "bold"))
+                             font=(FONT, ui_theme.fs(11), "bold"))
         if not self.items:
             self.create_text(width / 2, height / 2, text="暂无数据", fill=GRAY,
-                             font=(FONT, 10))
+                             font=(FONT, ui_theme.fs(10)))
             return
         if self.horizontal:
             self._draw_horizontal(width, height)
@@ -698,13 +699,13 @@ class BarChart(tk.Canvas):
         for index, (label, value, color) in enumerate(items):
             y = top + row_height * (index + 0.5)
             self.create_text(left - 10, y, text=str(label)[:18], anchor="e",
-                             fill=GRAY, font=(FONT, 8))
+                             fill=GRAY, font=(FONT, ui_theme.fs(8)))
             bar_width = max(0, (right - left) * float(value or 0) / maximum)
             self.create_rectangle(left, y - bar_height / 2, left + bar_width,
                                   y + bar_height / 2, fill=color or BLUE, outline="")
             self.create_text(left + bar_width + 6, y,
                              text=f"{value:g}{self.suffix}", anchor="w",
-                             fill=INK, font=(FONT, 8))
+                             fill=INK, font=(FONT, ui_theme.fs(8)))
 
     def _draw_vertical(self, width, height):
         left, right = 44, width - 24
@@ -719,9 +720,9 @@ class BarChart(tk.Canvas):
                                   x + bar_width / 2, bottom,
                                   fill=color or BLUE, outline="")
             self.create_text(x, bottom - bar_height - 8, text=f"{value:g}{self.suffix}",
-                             anchor="s", fill=INK, font=(FONT, 9))
+                             anchor="s", fill=INK, font=(FONT, ui_theme.fs(9)))
             self.create_text(x, bottom + 14, text=str(label), anchor="n",
-                             fill=GRAY, font=(FONT, 8))
+                             fill=GRAY, font=(FONT, ui_theme.fs(8)))
 
 
 class ChartsWindow:
@@ -758,7 +759,7 @@ class ChartsWindow:
         head = ttk.Frame(outer)
         head.grid(row=0, column=0, sticky="ew")
         ttk.Label(head, text=self.exam.get("title") or "成绩图表",
-                  font=(FONT, 16, "bold")).pack(side="left")
+                  font=(FONT, ui_theme.fs(16), "bold")).pack(side="left")
         self.tip = ttk.Label(head, text="正在加载图表…", style="Muted.TLabel")
         self.tip.pack(side="right")
         bar = ttk.Frame(outer)
@@ -817,7 +818,7 @@ class ChartsWindow:
         for index, (label, value, color) in enumerate(stats):
             card = ttk.Frame(self.summary, style=card_styles[index], padding=10)
             card.grid(row=0, column=index, sticky="ew", padx=5)
-            ttk.Label(card, text=str(value), font=(FONT, 16, "bold"),
+            ttk.Label(card, text=str(value), font=(FONT, ui_theme.fs(16), "bold"),
                       foreground=color).pack()
             ttk.Label(card, text=label, style="Muted.TLabel").pack()
             self.summary.columnconfigure(index, weight=1)

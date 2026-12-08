@@ -173,7 +173,7 @@ def open_site(event=None):
 
 def signature_label(parent, bg=BG):
     label = tk.Label(parent, text=SIGNATURE, bg=bg, fg=GRAY,
-                     font=(FONT, 9), anchor="e", cursor="hand2")
+                     font=(FONT, ui_theme.fs(9)), anchor="e", cursor="hand2")
     label.bind("<Button-1>", open_site)
     return label
 
@@ -195,25 +195,25 @@ def show_about(parent):
     info.pack(side="left", fill="both", expand=True, padx=(0, 22))
 
     tk.Label(info, text=APP_NAME, bg=CARD, fg=INK,
-             font=(FONT, 18, "bold")).pack(anchor="w")
+             font=(FONT, ui_theme.fs(18), "bold")).pack(anchor="w")
     tk.Label(info, text=ABOUT["author_note"], bg=CARD, fg=BLUE,
-             font=(FONT, 11, "bold")).pack(anchor="w", pady=(6, 10))
+             font=(FONT, ui_theme.fs(11), "bold")).pack(anchor="w", pady=(6, 10))
     tk.Label(info, text=ABOUT["desc"], bg=CARD, fg=INK,
-             font=(FONT, 10), wraplength=300, justify="left").pack(anchor="w")
+             font=(FONT, ui_theme.fs(10)), wraplength=300, justify="left").pack(anchor="w")
 
     site = tk.Label(info, text=ABOUT["site"], bg=CARD, fg=BLUE,
-                    font=(FONT, 10), cursor="hand2")
+                    font=(FONT, ui_theme.fs(10)), cursor="hand2")
     site.pack(anchor="w", pady=(14, 4))
     site.bind("<Button-1>", open_site)
     repo = tk.Label(info, text=ABOUT["repo"], bg=CARD, fg=BLUE,
-                    font=(FONT, 9), cursor="hand2")
+                    font=(FONT, ui_theme.fs(9)), cursor="hand2")
     repo.pack(anchor="w")
     repo.bind("<Button-1>", lambda event: webbrowser.open(ABOUT["repo"]))
     tk.Label(info, text=f"{ABOUT['license']} License · 全部功能免费开源",
-             bg=CARD, fg=GRAY, font=(FONT, 9)).pack(anchor="w", pady=(10, 0))
+             bg=CARD, fg=GRAY, font=(FONT, ui_theme.fs(9))).pack(anchor="w", pady=(10, 0))
     tk.Label(info, text="右侧二维码为作者个人自愿赞赏渠道：\n"
                         "不购买任何功能或授权，不构成技术支持或商业背书。",
-             bg=CARD, fg=GRAY, font=(FONT, 9), justify="left",
+             bg=CARD, fg=GRAY, font=(FONT, ui_theme.fs(9)), justify="left",
              wraplength=300).pack(anchor="w", pady=(4, 0))
 
     qr_path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -224,9 +224,9 @@ def show_about(parent):
     win._about_qr = photo
     tk.Label(body, image=photo, bg=CARD).pack(side="right")
     tk.Label(body, text="赞助作者", bg=CARD, fg=GRAY,
-             font=(FONT, 9)).pack(side="right", pady=(6, 0))
+             font=(FONT, ui_theme.fs(9))).pack(side="right", pady=(6, 0))
 
-    tk.Button(win, text="关闭", command=win.destroy, font=(FONT, 10),
+    tk.Button(win, text="关闭", command=win.destroy, font=(FONT, ui_theme.fs(10)),
               padx=22, pady=4, relief="flat", cursor="hand2").pack(pady=(0, 18))
     ui_theme.center_on_parent(win, parent)
     ui_theme.apply_to_tk(win, getattr(parent, "_ui_tokens", _UI))
@@ -250,30 +250,30 @@ class ChangePasswordDialog:
         card = tk.Frame(self.win, bg=CARD, padx=28, pady=24)
         card.pack(fill="both", expand=True)
         tk.Label(card, text="修改管理密码", bg=CARD, fg=INK,
-                 font=(FONT, 17, "bold")).pack(pady=(0, 16))
+                 font=(FONT, ui_theme.fs(17), "bold")).pack(pady=(0, 16))
         self.entries = []
         for label in ("原密码", "新密码", "确认新密码"):
             tk.Label(card, text=label, bg=CARD, fg=INK,
-                     font=(FONT, 11)).pack(anchor="w", pady=(0, 4))
-            entry = tk.Entry(card, font=(FONT, 12), width=30, show="•",
+                     font=(FONT, ui_theme.fs(11))).pack(anchor="w", pady=(0, 4))
+            entry = tk.Entry(card, font=(FONT, ui_theme.fs(12)), width=30, show="•",
                              relief="solid", bd=1)
             entry.pack(fill="x", ipady=7, pady=(0, 12))
             self.entries.append(entry)
         tk.Label(card, text="新密码至少 6 位；修改后需要重新登录。", bg=CARD,
-                 fg=GRAY, font=(FONT, 9)).pack(anchor="w")
-        self.tip = tk.Label(card, text="", bg=CARD, fg=RED, font=(FONT, 10),
+                 fg=GRAY, font=(FONT, ui_theme.fs(9))).pack(anchor="w")
+        self.tip = tk.Label(card, text="", bg=CARD, fg=RED, font=(FONT, ui_theme.fs(10)),
                             wraplength=340, justify="left")
         self.tip.pack(fill="x", pady=(10, 8))
         bar = tk.Frame(card, bg=CARD)
         bar.pack()
         self.confirm_btn = tk.Button(
             bar, text="确认修改", command=self.submit, bg=BLUE, fg="white",
-            font=(FONT, 11, "bold"), relief="flat", cursor="hand2",
+            font=(FONT, ui_theme.fs(11), "bold"), relief="flat", cursor="hand2",
             padx=18, pady=7, activebackground=BLUE_D)
         self.confirm_btn.pack(side="left", padx=4)
         self.cancel_btn = tk.Button(
             bar, text="取消", command=self.win.destroy, bg=CARD, fg=GRAY,
-            font=(FONT, 11), relief="flat", cursor="hand2", padx=18, pady=7)
+            font=(FONT, ui_theme.fs(11)), relief="flat", cursor="hand2", padx=18, pady=7)
         self.cancel_btn.pack(side="left", padx=4)
         self.entries[0].bind("<Return>", lambda event: self.entries[1].focus())
         self.entries[1].bind("<Return>", lambda event: self.entries[2].focus())
@@ -818,28 +818,28 @@ class LoginWindow:
         self.card.place(relx=0.5, rely=0.56, anchor="center", width=560,
                         height=min(680, self.root.winfo_screenheight() - 130))
         tk.Label(self.card, text="TEACHER CONSOLE", bg=BLUE_L, fg=BLUE_D,
-                 font=(FONT, 10, "bold"), padx=14, pady=5).pack(pady=(0, 12))
-        tk.Label(self.card, text="老师端登录", bg=CARD, font=(FONT, 22, "bold"),
+                 font=(FONT, ui_theme.fs(10), "bold"), padx=14, pady=5).pack(pady=(0, 12))
+        tk.Label(self.card, text="老师端登录", bg=CARD, font=(FONT, ui_theme.fs(22), "bold"),
                  fg=INK).pack(pady=(0, 18))
 
         tk.Label(self.card, text="服务器地址", bg=CARD, fg=INK,
-                 font=(FONT, 11)).pack(anchor="w")
-        self.e_server = tk.Entry(self.card, font=(FONT, 12), width=32)
+                 font=(FONT, ui_theme.fs(11))).pack(anchor="w")
+        self.e_server = tk.Entry(self.card, font=(FONT, ui_theme.fs(12)), width=32)
         self.e_server.pack(fill="x", ipady=7, pady=(6, 14))
         self.e_server.insert(0, load_server())
 
         tk.Label(self.card, text="管理密码", bg=CARD, fg=INK,
-                 font=(FONT, 11)).pack(anchor="w")
-        self.e_pwd = tk.Entry(self.card, font=(FONT, 12), width=32, show="•")
+                 font=(FONT, ui_theme.fs(11))).pack(anchor="w")
+        self.e_pwd = tk.Entry(self.card, font=(FONT, ui_theme.fs(12)), width=32, show="•")
         self.e_pwd.pack(fill="x", ipady=7, pady=(6, 12))
 
         self.tip = tk.Label(self.card, text="正在检查本机服务…", bg=CARD, fg=GRAY,
-                            font=(FONT, 9), height=3, wraplength=340, justify="left")
+                            font=(FONT, ui_theme.fs(9)), height=3, wraplength=340, justify="left")
         self.checked_base = None
         self.login_notice = ""
         self.tip.pack(fill="x", pady=(0, 8))
         self.btn = tk.Button(self.card, text="连 接 并 登 录", command=self._connect,
-                             bg=BLUE, fg="white", font=(FONT, 11, "bold"),
+                             bg=BLUE, fg="white", font=(FONT, ui_theme.fs(11), "bold"),
                              relief="flat", cursor="hand2",
                              activebackground=BLUE_D, pady=10, state="disabled")
         self.btn.pack(fill="x")
@@ -847,7 +847,7 @@ class LoginWindow:
         bar = tk.Frame(self.card, bg=CARD)
         bar.pack(pady=(10, 0))
         tk.Button(bar, text="关于本软件", command=lambda: show_about(self.root),
-                  bg=CARD, fg=GRAY, font=(FONT, 9), relief="flat",
+                  bg=CARD, fg=GRAY, font=(FONT, ui_theme.fs(9)), relief="flat",
                   cursor="hand2", activebackground=CARD).pack()
         self.e_pwd.bind("<Return>", lambda event: self._connect())
         self.e_server.bind("<Return>", lambda event: self._connect())
@@ -943,7 +943,7 @@ class MainWindow:
                             highlightthickness=2)
         controls.pack(side="right", fill="y")
         self.server_label = tk.Label(
-            controls, text="", bg=_UI["mint"], fg=INK, font=(FONT, 11, "bold"),
+            controls, text="", bg=_UI["mint"], fg=INK, font=(FONT, ui_theme.fs(11), "bold"),
             padx=14, pady=10)
         self.server_label.pack(side="left", fill="x", expand=True)
         try:
@@ -955,19 +955,19 @@ class MainWindow:
         bar.pack(side="right", padx=8)
         self.about_btn = tk.Button(
             bar, text="关于", command=lambda: show_about(self.root),
-            bg=_UI["lavender"], fg=INK, font=(FONT, 11, "bold"),
+            bg=_UI["lavender"], fg=INK, font=(FONT, ui_theme.fs(11), "bold"),
             relief="solid", bd=2, cursor="hand2", padx=12, pady=8,
             activebackground=_UI["yellow"])
         self.about_btn.pack(side="left", padx=2)
         self.password_btn = tk.Button(
             bar, text="修改密码", command=self.change_password,
-            bg=_UI["yellow"], fg=INK, font=(FONT, 11, "bold"),
+            bg=_UI["yellow"], fg=INK, font=(FONT, ui_theme.fs(11), "bold"),
             relief="solid", bd=2, cursor="hand2", padx=12, pady=8,
             activebackground=_UI["mint"])
         self.password_btn.pack(side="left", padx=2)
         self.logout_btn = tk.Button(
             bar, text="退出登录", command=self.logout, bg=_UI["coral"], fg=INK,
-            font=(FONT, 11, "bold"), relief="solid", bd=2, cursor="hand2",
+            font=(FONT, ui_theme.fs(11), "bold"), relief="solid", bd=2, cursor="hand2",
             padx=12, pady=8, activebackground=_UI["yellow"])
         self.logout_btn.pack(side="left", padx=2)
 
@@ -991,7 +991,7 @@ class MainWindow:
                           highlightthickness=2)
         bottom.pack(fill="x", side="bottom")
         self.status = tk.Label(bottom, text="就绪", anchor="w", bg=CARD,
-                               fg=GRAY, font=(FONT, 10), padx=12, pady=5)
+                               fg=GRAY, font=(FONT, ui_theme.fs(10)), padx=12, pady=5)
         self.status.pack(side="left", fill="x", expand=True)
         self.signature = signature_label(bottom, CARD)
         self.signature.pack(side="right", padx=12, pady=6)
@@ -1321,6 +1321,7 @@ class ExamManager(PageBase):
             return
         menu.add_command(label="编辑配置", command=self._edit,
                          state="disabled" if exam.get("status") in ("running", "paused", "stopped") else "normal")
+        menu.add_command(label="考试详情（题目清单）", command=self._detail)
         menu.add_command(label="复制考试", command=self._copy)
         menu.add_separator()
         menu.add_command(label="查看成绩", command=self._scores)
@@ -1493,6 +1494,11 @@ class ExamManager(PageBase):
         exam = self._require_selected()
         if exam and not self.app.busy:
             ReviewWindow(self.main, exam)
+
+    def _detail(self):
+        exam = self._require_selected()
+        if exam and not self.app.busy:
+            ExamDetailWindow(self.main, exam)
 
     def _charts(self):
         exam = self._require_selected()
@@ -1755,7 +1761,7 @@ class ExamEditor:
 
     def _text(self, parent, height=4, width=80):
         return self._control(scrolledtext.ScrolledText(
-            parent, height=height, width=width, wrap="word", font=(FONT, 10),
+            parent, height=height, width=width, wrap="word", font=(FONT, ui_theme.fs(10)),
             background=CARD, foreground=INK, relief="solid", borderwidth=1))
 
     def _build(self):
@@ -1775,7 +1781,7 @@ class ExamEditor:
         notebook_style.configure("Exam.TNotebook", background=BG, borderwidth=0)
         notebook_style.configure(
             "Exam.TNotebook.Tab", background=_UI["lemon"], foreground=INK,
-            padding=(12, 9), font=(FONT, 11, "bold"), borderwidth=0)
+            padding=(12, 9), font=(FONT, ui_theme.fs(11), "bold"), borderwidth=0)
         notebook_style.map(
             "Exam.TNotebook.Tab",
             background=[("selected", _UI["primary"]), ("active", _UI["sky"]),
@@ -1887,7 +1893,7 @@ class ExamEditor:
                 row=row, column=column * 2, sticky="w", padx=(0, 8), pady=4)
             value = tk.StringVar(value="—")
             self.basic_summary[key] = value
-            ttk.Label(summary, textvariable=value, font=(FONT, 12, "bold")).grid(
+            ttk.Label(summary, textvariable=value, font=(FONT, ui_theme.fs(12), "bold")).grid(
                 row=row, column=column * 2 + 1, sticky="w", padx=(0, 18), pady=4)
             summary.columnconfigure(column * 2 + 1, weight=1)
 
@@ -2039,7 +2045,7 @@ class ExamEditor:
         self.notebook.add(frame, text="打字练习")
         frame.columnconfigure(0, weight=1)
         frame.rowconfigure(1, weight=1)
-        ttk.Label(frame, text="打字练习配置", font=(FONT, 11, "bold")).grid(
+        ttk.Label(frame, text="打字练习配置", font=(FONT, ui_theme.fs(11), "bold")).grid(
             row=0, column=0, sticky="w", pady=(0, 6))
         self.typing_editor = TypingConfigEditor(
             frame, on_change=self._note_dirty,
@@ -2053,7 +2059,7 @@ class ExamEditor:
         self.notebook.add(frame, text="画板题")
         frame.columnconfigure(0, weight=1)
         frame.rowconfigure(1, weight=1)
-        ttk.Label(frame, text="画板题配置", font=(FONT, 11, "bold")).grid(
+        ttk.Label(frame, text="画板题配置", font=(FONT, ui_theme.fs(11), "bold")).grid(
             row=0, column=0, sticky="w", pady=(0, 6))
         body = ttk.Frame(frame)
         body.grid(row=1, column=0, sticky="nsew")
@@ -2084,7 +2090,7 @@ class ExamEditor:
                 canvas.create_rectangle(x, 16, x + card_w, height - 34,
                                         fill=color, outline=LINE, width=2)
                 canvas.create_text(x + card_w / 2, 48, text=title,
-                                   fill=INK, font=(FONT, 13, "bold"))
+                                   fill=INK, font=(FONT, ui_theme.fs(13), "bold"))
                 if index == 0:
                     canvas.create_line(x + 54, 116, x + card_w - 54, 116,
                                        fill=BLUE, width=5)
@@ -3423,7 +3429,7 @@ class QuestionEditor:
 
     def _text(self, parent, height):
         widget = scrolledtext.ScrolledText(parent, height=height, width=44,
-                                           wrap="word", font=(FONT, 10), background=CARD,
+                                           wrap="word", font=(FONT, ui_theme.fs(10)), background=CARD,
                                            foreground=INK, relief="solid",
                                            borderwidth=1)
         self.controls.append(widget)
@@ -3890,14 +3896,14 @@ class PracticeEditor:
 
         ttk.Label(outer, text="考试要求").grid(row=2, column=0, sticky="w")
         self.requirement = scrolledtext.ScrolledText(
-            outer, height=3, wrap="word", font=(FONT, 10), background=CARD,
+            outer, height=3, wrap="word", font=(FONT, ui_theme.fs(10)), background=CARD,
             foreground=INK, relief="solid", borderwidth=1)
         self.requirement.grid(row=3, column=0, sticky="nsew", pady=(3, 6))
         self.controls.append(self.requirement)
         ttk.Label(outer, text="素材文件名（每行一个）").grid(
             row=4, column=0, sticky="w")
         self.materials = scrolledtext.ScrolledText(
-            outer, height=2, wrap="word", font=(FONT, 10), background=CARD,
+            outer, height=2, wrap="word", font=(FONT, ui_theme.fs(10)), background=CARD,
             foreground=INK, relief="solid", borderwidth=1)
         self.materials.grid(row=5, column=0, sticky="nsew", pady=(3, 6))
         self.controls.append(self.materials)
@@ -4034,7 +4040,7 @@ class ScreenShortcut(PageBase):
     def _build(self):
         holder = ttk.Frame(self, padding=36)
         holder.pack(expand=True)
-        ttk.Label(holder, text="考试大屏", font=(FONT, 24, "bold")).pack(pady=(0, 10))
+        ttk.Label(holder, text="考试大屏", font=(FONT, ui_theme.fs(24), "bold")).pack(pady=(0, 10))
         ttk.Label(holder, text="实时显示当前时间、考试倒计时、交卷进度和成绩分布。",
                   style="Muted.TLabel").pack(pady=(0, 20))
         self.open_btn = self.add_action(make_button(
@@ -4276,6 +4282,133 @@ class StudentManager(PageBase):
             self.after(2000, tick)
 
         self.after(2000, tick)
+
+
+class ExamDetailWindow:
+    """考试详情：进行中、已结束也能只读查看这张卷子有哪些题。"""
+
+    def __init__(self, main, exam):
+        self.main = main
+        self.app = main.app
+        self.api = main.api
+        self.exam = exam
+        self.eid = exam["id"]
+        self.controls = []
+        self.rows = {}
+        self.top = tk.Toplevel(main.root)
+        self.top.title(f"考试详情 · {exam.get('title', '')}")
+        width, height = ui_theme.fit_window(self.top, 1100, 720)
+        self.top.geometry(f"{width}x{height}")
+        self.top.minsize(860, 560)
+        self.top.configure(bg=BG)
+        self.top.protocol("WM_DELETE_WINDOW", self._close)
+        self._build()
+        ui_theme.center_on_parent(self.top, main.root)
+        self._load()
+
+    def _build(self):
+        outer = ttk.Frame(self.top, padding=12)
+        outer.pack(fill="both", expand=True)
+        outer.columnconfigure(0, weight=1)
+        outer.rowconfigure(2, weight=1)
+        head = ttk.Frame(outer)
+        head.grid(row=0, column=0, sticky="ew")
+        ttk.Label(head, text="考试详情", style="Plaque.TLabel").pack(side="left")
+        ttk.Label(head, text=self.exam.get("title") or "—",
+                  style="Subtitle.TLabel").pack(side="left", padx=10)
+        self.tip = ttk.Label(head, text="正在加载试卷…", style="Muted.TLabel")
+        self.tip.pack(side="right")
+        self.summary = ttk.Label(outer, text="", style="Muted.TLabel",
+                                 wraplength=1000, justify="left")
+        self.summary.grid(row=1, column=0, sticky="ew", pady=6)
+
+        holder, self.tree = make_tree(
+            outer, ("no", "qtype", "stem", "score", "answer"),
+            ("题号", "题型", "题干 / 题目", "分值", "答案"),
+            (56, 90, 520, 64, 170), stretch="stem", height=12)
+        holder.grid(row=2, column=0, sticky="nsew")
+        self.tree.bind("<<TreeviewSelect>>", self._show_row)
+
+        self.detail = tk.Text(outer, height=7, wrap="word",
+                              font=(FONT, ui_theme.fs(11)), background=CARD,
+                              foreground=INK, relief="solid", borderwidth=1)
+        self.detail.grid(row=3, column=0, sticky="ew", pady=(8, 0))
+        self.detail.configure(state="disabled")
+        ui_theme.bind_mousewheel(self.detail, self.detail)
+
+        bar = ttk.Frame(outer)
+        bar.grid(row=4, column=0, sticky="ew", pady=(8, 0))
+        refresh = make_button(bar, "刷新", self._load)
+        refresh.pack(side="left")
+        self.controls.append(refresh)
+        make_button(bar, "关闭", self._close).pack(side="right")
+
+    def _load(self):
+        if self.app.busy:
+            return
+
+        def success(result):
+            if result.get("ok"):
+                self._populate(result)
+                self.tip.configure(text="试卷已加载", foreground=GREEN)
+            else:
+                self.tip.configure(text=f"加载失败：{result.get('msg', '')}",
+                                   foreground=RED)
+
+        self.app.task(lambda: self.api.exam_detail(self.eid), success,
+                      error=lambda exc: self.tip.configure(
+                          text=f"加载失败：{exc}", foreground=RED),
+                      controls=self.controls, status=self.tip,
+                      busy_text="正在加载试卷…")
+
+    def _populate(self, result):
+        self.tree.delete(*self.tree.get_children())
+        self.rows = {}
+        questions = list(result.get("questions") or [])
+        tasks = list(result.get("tasks") or [])
+        for q in questions:
+            iid = f"q{q.get('no')}"
+            self.rows[iid] = q
+            self.tree.insert("", "end", iid=iid, values=(
+                q.get("no"), QTYPE_NAMES.get(q.get("qtype"), q.get("qtype") or "—"),
+                (q.get("stem") or "").replace("\n", " ")[:120],
+                q.get("score"), q.get("answer") or "—"))
+        for t in tasks:
+            iid = f"p{t.get('no')}"
+            self.rows[iid] = t
+            self.tree.insert("", "end", iid=iid, values=(
+                t.get("no"), "实操题", t.get("name") or "—",
+                t.get("full"), "—"))
+        status = STATUS_NAMES.get(self.exam.get("status"), self.exam.get("status") or "—")
+        self.summary.configure(
+            text=(f"状态：{status} · 理论题 {len(questions)} 道，满分 "
+                  f"{result.get('theory_full', 0)} · 实操题 {len(tasks)} 道，"
+                  f"满分 {result.get('practice_full', 0)} · 只读查看，"
+                  f"不影响正在进行的考试"))
+
+    def _show_row(self, event=None):
+        selection = self.tree.selection()
+        if not selection:
+            return
+        row = self.rows.get(selection[0]) or {}
+        lines = []
+        if "stem" in row:
+            lines.append(f"第 {row.get('no')} 题（{QTYPE_NAMES.get(row.get('qtype'), row.get('qtype') or '')}，"
+                         f"{row.get('score')} 分）")
+            lines.append(str(row.get("stem") or ""))
+            for option in row.get("options") or []:
+                lines.append(str(option))
+            lines.append(f"答案：{row.get('answer') or '—'}")
+        else:
+            lines.append(f"实操题 {row.get('no')}：{row.get('name') or '—'}"
+                         f"（{row.get('etype') or '—'}，满分 {row.get('full')}）")
+        self.detail.configure(state="normal")
+        self.detail.delete("1.0", "end")
+        self.detail.insert("1.0", "\n".join(lines))
+        self.detail.configure(state="disabled")
+
+    def _close(self):
+        self.top.destroy()
 
 
 class ScoresWindow:

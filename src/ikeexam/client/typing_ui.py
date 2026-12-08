@@ -217,7 +217,7 @@ class PressTask(tk.Frame):
         self._key_bind_id = None
 
         desc = tk.Label(self, text=TASK_DESC.get(task, "打字练习"), bg=BG, fg=GRAY,
-                        font=(FONT, 13), justify="center")
+                        font=(FONT, ui_theme.fs(13)), justify="center")
         desc.pack(pady=(16, 6), padx=16)
         _auto_wrap(desc, self)
         # 卡片加宽：功能键名字长（如「大写锁定键 CapsLock」）也能完整显示
@@ -226,19 +226,19 @@ class PressTask(tk.Frame):
         self.card.pack(pady=8, padx=16, fill="x")
         self.card.pack_propagate(False)
         self.target_label = tk.Label(self.card, text="准备…", bg=CARD, fg=INK,
-                                     font=(FONT, 56, "bold"), justify="center")
+                                     font=(FONT, ui_theme.fs(56), "bold"), justify="center")
         self.target_label.pack(expand=True, fill="both", padx=10)
         # 倒计时（最后 3 秒变红放大）
         self.cd_label = tk.Label(self, text="", bg=BG, fg=INK,
-                                 font=(FONT, 40, "bold"))
+                                 font=(FONT, ui_theme.fs(40), "bold"))
         self.cd_label.pack(pady=(4, 0))
         self.prog_label = tk.Label(self, text="", bg=BG, fg=GRAY,
-                                   font=(FONT, 12), justify="center")
+                                   font=(FONT, ui_theme.fs(12)), justify="center")
         self.prog_label.pack(pady=(6, 0), padx=16)
         _auto_wrap(self.prog_label, self)
         # 找不到这个键可以跳过（不计入按对数）
         self.skip_btn = tk.Button(self, text="跳过 ▶", command=self._skip,
-                                  bg="white", fg=GRAY, font=(FONT, 11),
+                                  bg="white", fg=GRAY, font=(FONT, ui_theme.fs(11)),
                                   padx=16, pady=4, relief="solid", bd=1,
                                   cursor="hand2")
         # 卡片被拉宽/缩窄时，按键名字的换行宽度跟着变
@@ -326,7 +326,7 @@ class PressTask(tk.Frame):
         self.skip_btn.pack(pady=(8, 0))
         if self.seconds <= 0:
             # 不限时：不算倒计时，按对或点「跳过」才进入下一轮
-            self.cd_label.config(text="不限时", fg=GRAY, font=(FONT, 20))
+            self.cd_label.config(text="不限时", fg=GRAY, font=(FONT, ui_theme.fs(20)))
             return
         self.cd_label.config(text="", fg=INK)
         self._tick_round()
@@ -341,11 +341,11 @@ class PressTask(tk.Frame):
         show = int(left + 0.999)
         if left <= 3.0:
             # 最后 3 秒强调：变红、放大、卡片描红边
-            self.cd_label.config(text=str(show), fg=RED, font=(FONT, 60, "bold"))
+            self.cd_label.config(text=str(show), fg=RED, font=(FONT, ui_theme.fs(60), "bold"))
             self.card.config(highlightbackground=RED, highlightthickness=6)
             self.target_label.config(fg=RED)
         else:
-            self.cd_label.config(text=str(show), fg=INK, font=(FONT, 40, "bold"))
+            self.cd_label.config(text=str(show), fg=INK, font=(FONT, ui_theme.fs(40), "bold"))
             self.card.config(highlightbackground=LINE, highlightthickness=3)
             self.target_label.config(fg=INK)
         self.st["elapsed_ms"] = int(self.st.get("elapsed_ms") or 0) + 100
@@ -425,16 +425,16 @@ class PressTask(tk.Frame):
         hits = int(self.st.get("hits") or 0)
         acc = self.st.get("accuracy") or 0
         react = (self.st.get("reaction_ms") or 0) / 1000.0
-        self.cd_label.config(text="", font=(FONT, 40, "bold"))
+        self.cd_label.config(text="", font=(FONT, ui_theme.fs(40), "bold"))
         self.target_label.config(text="完成啦！", fg=GREEN, bg=CARD,
-                                 font=(FONT, 44, "bold"))
+                                 font=(FONT, ui_theme.fs(44), "bold"))
         self.card.config(highlightbackground=GREEN, highlightthickness=4)
         self.prog_label.config(
             text=f"按对 {hits} / {self.rounds} 轮 · 正确率 {acc:.0f}% · "
                  f"平均反应 {react:.1f} 秒",
-            fg=INK, font=(FONT, 14))
+            fg=INK, font=(FONT, ui_theme.fs(14)))
         tk.Button(self, text="再练一次", command=self._restart,
-                  bg=BLUE, fg="white", font=(FONT, 12, "bold"),
+                  bg=BLUE, fg="white", font=(FONT, ui_theme.fs(12), "bold"),
                   padx=22, pady=6, relief="flat", cursor="hand2",
                   activebackground=BLUE_D).pack(pady=10)
 
@@ -484,11 +484,11 @@ class TypingTask(tk.Frame):
         top_row = tk.Frame(self, bg=BG)
         top_row.pack(fill="x", padx=14, pady=(14, 4))
         desc = tk.Label(top_row, text=TASK_DESC.get(task, "打字练习"), bg=BG, fg=GRAY,
-                        font=(FONT, 13), justify="left")
+                        font=(FONT, ui_theme.fs(13)), justify="left")
         desc.pack(side="left")
         # 倒计时（最后 3 秒变红放大）
         self.cd_label = tk.Label(top_row, text="", bg=BG, fg=INK,
-                                 font=(FONT, 24, "bold"))
+                                 font=(FONT, ui_theme.fs(24), "bold"))
         self.cd_label.pack(side="right", padx=(10, 0))
         _auto_wrap(desc, top_row, pad=140)
 
@@ -497,7 +497,7 @@ class TypingTask(tk.Frame):
         wrap_mode = "char" if _is_cjk(self.text) else "word"
         self._lines = 0
         self.passage = tk.Text(self, height=4, wrap=wrap_mode,
-                               font=(FONT, 17), bg=CARD, fg=INK,
+                               font=(FONT, ui_theme.fs(17)), bg=CARD, fg=INK,
                                relief="solid", bd=1, padx=12, pady=10,
                                highlightthickness=0)
         self.passage.pack(fill="x", padx=14, pady=(4, 8), expand=False)
@@ -509,7 +509,7 @@ class TypingTask(tk.Frame):
 
         # 输入区
         self.entry = tk.Text(self, height=4, wrap=wrap_mode,
-                             font=(FONT, 17), bg="white", fg=INK,
+                             font=(FONT, ui_theme.fs(17)), bg="white", fg=INK,
                              relief="solid", bd=1, padx=12, pady=10,
                              highlightthickness=2,
                              highlightbackground=LINE)
@@ -522,7 +522,7 @@ class TypingTask(tk.Frame):
         self._fit_heights()
 
         self.live_label = tk.Label(self, text="速度 0 字/分 · 正确率 --%",
-                                   bg=BG, fg=INK, font=(FONT, 14, "bold"),
+                                   bg=BG, fg=INK, font=(FONT, ui_theme.fs(14), "bold"),
                                    justify="center")
         self.live_label.pack(padx=16)
         _auto_wrap(self.live_label, self)
@@ -531,18 +531,18 @@ class TypingTask(tk.Frame):
         btns.pack(pady=10)
         self.start_btn = tk.Button(btns, text="开  始", command=self._start,
                                    bg=GREEN, fg="white",
-                                   font=(FONT, 13, "bold"), padx=28, pady=8,
+                                   font=(FONT, ui_theme.fs(13), "bold"), padx=28, pady=8,
                                    relief="flat", cursor="hand2")
         self.start_btn.pack(side="left", padx=6)
         # 不限时（或想提前交）时手动结束本次打字
         self.done_btn = tk.Button(btns, text="做完了 ✓", command=self._finish,
                                   bg=BLUE, fg="white",
-                                  font=(FONT, 12, "bold"), padx=18, pady=8,
+                                  font=(FONT, ui_theme.fs(12), "bold"), padx=18, pady=8,
                                   relief="flat", cursor="hand2",
                                   state="disabled")
         self.done_btn.pack(side="left", padx=6)
         tk.Button(btns, text="再练一次", command=self._restart,
-                  bg="white", fg=INK, font=(FONT, 12), padx=18, pady=8,
+                  bg="white", fg=INK, font=(FONT, ui_theme.fs(12)), padx=18, pady=8,
                   relief="solid", bd=1, cursor="hand2").pack(side="left",
                                                              padx=6)
 
@@ -576,7 +576,7 @@ class TypingTask(tk.Frame):
         self.start_btn.config(state="disabled", bg=GRAY)
         self.done_btn.config(state="normal")
         if self.seconds <= 0:
-            self.cd_label.config(text="不限时", fg=GRAY, font=(FONT, 20))
+            self.cd_label.config(text="不限时", fg=GRAY, font=(FONT, ui_theme.fs(20)))
         self._tick()
 
     def _tick(self):
@@ -587,7 +587,7 @@ class TypingTask(tk.Frame):
             # 不限时：正计时（只显示已经用了多久），打完或点「做完了」结束
             m, s = divmod(int(used), 60)
             self.cd_label.config(text=f"已用 {m}:{s:02d}", fg=GRAY,
-                                 font=(FONT, 20))
+                                 font=(FONT, ui_theme.fs(20)))
         else:
             left = self.seconds - used
             if left <= 0:
@@ -597,10 +597,10 @@ class TypingTask(tk.Frame):
             if left <= 3.0:
                 # 最后 3 秒强调：变红放大（仍用 divmod，避免超过 59 秒时格式错误）
                 self.cd_label.config(text=f"{m}:{s:02d}", fg=RED,
-                                     font=(FONT, 34, "bold"))
+                                     font=(FONT, ui_theme.fs(34), "bold"))
             else:
                 self.cd_label.config(text=f"{m}:{s:02d}", fg=INK,
-                                     font=(FONT, 24, "bold"))
+                                     font=(FONT, ui_theme.fs(24), "bold"))
         self.st["elapsed_ms"] = int(used * 1000)
         self._after_id = self.after(200, self._tick)
 
@@ -671,7 +671,7 @@ class TypingTask(tk.Frame):
             tip = "时间到"
         else:
             tip = "已结束"
-        self.cd_label.config(text=tip, fg=GREEN, font=(FONT, 24, "bold"))
+        self.cd_label.config(text=tip, fg=GREEN, font=(FONT, ui_theme.fs(24), "bold"))
         self._show_summary()
 
     def _show_summary(self):
@@ -685,7 +685,7 @@ class TypingTask(tk.Frame):
                  f"正确率 {st.get('accuracy', 0):.0f}% · "
                  f"打对 {st.get('correct_chars', 0)} / "
                  f"{st.get('typed', 0)} 字",
-            fg=GREEN, font=(FONT, 15, "bold"))
+            fg=GREEN, font=(FONT, ui_theme.fs(15), "bold"))
 
     def _restart(self):
         self.panel.reset(self.task)
@@ -770,10 +770,10 @@ class NameTypingTask(tk.Frame):
         head = tk.Frame(self, bg=BG)
         head.pack(fill="x", padx=16, pady=(14, 0))
         self.prog_label = tk.Label(head, text="", bg=BG, fg=GRAY,
-                                   font=(FONT, 12))
+                                   font=(FONT, ui_theme.fs(12)))
         self.prog_label.pack(side="left")
         self.cd_label = tk.Label(head, text="", bg=BG, fg=INK,
-                                 font=(FONT, 24, "bold"))
+                                 font=(FONT, ui_theme.fs(24), "bold"))
         self.cd_label.pack(side="right")
 
         # 提示卡片
@@ -781,34 +781,34 @@ class NameTypingTask(tk.Frame):
                         highlightthickness=2)
         card.pack(fill="x", padx=16, pady=(8, 10))
         self.stage_label = tk.Label(card, text="", bg=CARD, fg=BLUE,
-                                    font=(FONT, 12, "bold"))
+                                    font=(FONT, ui_theme.fs(12), "bold"))
         self.stage_label.pack(anchor="w", padx=14, pady=(12, 0))
         self.prompt_label = tk.Label(card, text="", bg=CARD, fg=INK,
-                                     font=(FONT, 40, "bold"))
+                                     font=(FONT, ui_theme.fs(40), "bold"))
         self.prompt_label.pack(pady=(2, 4))
         self.hint_label = tk.Label(card, text="", bg=CARD, fg=GRAY,
-                                   font=(FONT, 12))
+                                   font=(FONT, ui_theme.fs(12)))
         self.hint_label.pack(pady=(0, 12))
 
         # 输入区
         row = tk.Frame(self, bg=BG)
         row.pack(padx=16, pady=(0, 6))
-        self.entry = tk.Entry(row, font=(FONT, 26), width=12,
+        self.entry = tk.Entry(row, font=(FONT, ui_theme.fs(26)), width=12,
                               justify="center")
         self.entry.pack(side="left", ipady=6)
         self.entry.bind("<Return>", lambda e: self._submit())
         self.ok_btn = tk.Button(row, text="确认 ✓", command=self._submit,
                                 bg=GREEN, fg="white",
-                                font=(FONT, 14, "bold"), padx=20, pady=8,
+                                font=(FONT, ui_theme.fs(14), "bold"), padx=20, pady=8,
                                 relief="flat", cursor="hand2")
         self.ok_btn.pack(side="left", padx=10)
 
         self.fb_label = tk.Label(self, text="打完按回车或点「确认」",
-                                 bg=BG, fg=GRAY, font=(FONT, 13, "bold"))
+                                 bg=BG, fg=GRAY, font=(FONT, ui_theme.fs(13), "bold"))
         self.fb_label.pack(pady=(4, 0))
         tk.Label(self, text="（每个词要打 3 次：拼音 → 汉字 → 不看提示；"
                             "打错了要重打，打对才进下一题）",
-                 bg=BG, fg=GRAY, font=(FONT, 11)).pack()
+                 bg=BG, fg=GRAY, font=(FONT, ui_theme.fs(11))).pack()
 
         self.bind("<Destroy>", self._cleanup)
         if self.finished:
@@ -842,16 +842,16 @@ class NameTypingTask(tk.Frame):
         if stage == 1:
             if pinyin and "?" not in pinyin:
                 self.prompt_label.config(text=pinyin, fg=BLUE,
-                                         font=(FONT, 34, "bold"))
+                                         font=(FONT, ui_theme.fs(34), "bold"))
             else:
                 # 多音字/没收录的字：宁可让老师标注，也不瞎给读音
                 self.prompt_label.config(text="（拼音待老师标注）", fg=ORANGE,
-                                         font=(FONT, 20, "bold"))
+                                         font=(FONT, ui_theme.fs(20), "bold"))
         elif stage == 2:
-            self.prompt_label.config(text=word, fg=INK, font=(FONT, 40, "bold"))
+            self.prompt_label.config(text=word, fg=INK, font=(FONT, ui_theme.fs(40), "bold"))
         else:
             self.prompt_label.config(text="？" * len(word), fg=GRAY,
-                                     font=(FONT, 40, "bold"))
+                                     font=(FONT, ui_theme.fs(40), "bold"))
         hint = f"{self._stage_hint(stage)}（{len(word)} 个字）"
         if w.get("is_self"):
             hint = "这是你自己的名字，" + hint
@@ -873,7 +873,7 @@ class NameTypingTask(tk.Frame):
         if self.seconds > 0:
             self._tick()
         else:
-            self.cd_label.config(text="不限时", fg=GRAY, font=(FONT, 20))
+            self.cd_label.config(text="不限时", fg=GRAY, font=(FONT, ui_theme.fs(20)))
 
     def _tick(self):
         if (not self.winfo_exists() or self.finished
@@ -886,10 +886,10 @@ class NameTypingTask(tk.Frame):
         minutes, seconds = divmod(int(left), 60)
         if left <= 3.0:
             self.cd_label.config(text=f"{minutes}:{seconds:02d}", fg=RED,
-                                 font=(FONT, 34, "bold"))
+                                 font=(FONT, ui_theme.fs(34), "bold"))
         else:
             self.cd_label.config(text=f"{minutes}:{seconds:02d}", fg=INK,
-                                 font=(FONT, 24, "bold"))
+                                 font=(FONT, ui_theme.fs(24), "bold"))
         self._after_id = self.after(200, self._tick)
 
     def _submit(self):
@@ -975,7 +975,7 @@ class NameTypingTask(tk.Frame):
             pass
         self.stage_label.config(text="练习完成")
         self.prompt_label.config(text="完成啦！", fg=GREEN,
-                                 font=(FONT, 34, "bold"))
+                                 font=(FONT, ui_theme.fs(34), "bold"))
         self.hint_label.config(text="")
         self.fb_label.config(
             text=f"打对 {st.get('hits', 0)} / {st.get('total', 0)} 回合 · "
@@ -983,7 +983,7 @@ class NameTypingTask(tk.Frame):
                  f"平均 {st.get('wpm', 0):.0f} 字/分",
             fg=GREEN)
         tk.Button(self, text="再练一次", command=self._restart,
-                  bg=BLUE, fg="white", font=(FONT, 12, "bold"),
+                  bg=BLUE, fg="white", font=(FONT, ui_theme.fs(12), "bold"),
                   padx=22, pady=6, relief="flat", cursor="hand2",
                   activebackground=BLUE_D).pack(pady=10)
 
@@ -1101,22 +1101,22 @@ class WhackMoleTask(tk.Frame):
         self.level_stat = {}           # 关名 -> [打中, 冒出]
 
         desc = tk.Label(self, text=TASK_DESC.get(task, "打字练习"), bg=BG, fg=GRAY,
-                        font=(FONT, 13), justify="center")
+                        font=(FONT, ui_theme.fs(13)), justify="center")
         desc.pack(pady=(16, 6), padx=16)
         _auto_wrap(desc, self)
 
         info = tk.Frame(self, bg=BG)
         info.pack(fill="x", padx=16)
         self.level_label = tk.Label(info, text="", bg=BG, fg=BLUE,
-                                    font=(FONT, 15, "bold"))
+                                    font=(FONT, ui_theme.fs(15), "bold"))
         self.level_label.pack(side="left")
         self.score_label = tk.Label(info, text="", bg=BG, fg=INK,
-                                    font=(FONT, 13))
+                                    font=(FONT, ui_theme.fs(13)))
         self.score_label.pack(side="right")
         # 「再玩一次」常驻右上角：画布再高也不会把按钮挤出屏幕
         self.retry_btn = tk.Button(info, text="再玩一次", command=self._restart,
                                    bg=BLUE, fg="white",
-                                   font=(FONT, 11, "bold"), padx=14, pady=4,
+                                   font=(FONT, ui_theme.fs(11), "bold"), padx=14, pady=4,
                                    relief="flat", cursor="hand2",
                                    activebackground=BLUE_D)
         self.retry_btn.pack(side="right", padx=(0, 12))
@@ -1148,7 +1148,7 @@ class WhackMoleTask(tk.Frame):
         self._draw_field()
 
         self.prog_label = tk.Label(self, text="", bg=BG, fg=GRAY,
-                                   font=(FONT, 12), justify="center")
+                                   font=(FONT, ui_theme.fs(12)), justify="center")
         self.prog_label.pack(pady=(2, 0), padx=16)
         _auto_wrap(self.prog_label, self)
         self.bind("<Destroy>", self._cleanup)
@@ -1243,7 +1243,7 @@ class WhackMoleTask(tk.Frame):
         self.canvas.create_text(
             self.cv_w // 2, self.cv_h // 2,
             text=f"第 {li + 1} 关 · {p['name']}关\n准备，出发！",
-            font=(FONT, 26, "bold"), fill=BLUE, justify="center",
+            font=(FONT, ui_theme.fs(26), "bold"), fill=BLUE, justify="center",
             tags="banner")
         self._after(self._pop_next, 1200)
 
@@ -1290,7 +1290,7 @@ class WhackMoleTask(tk.Frame):
             self.cv_w // 2, self.cv_h // 2,
             text=f"{self.level_params[key]['name']}关结束！"
                  f"打中 {hits} / {shown} 只",
-            font=(FONT, 22, "bold"), fill=GREEN, justify="center",
+            font=(FONT, ui_theme.fs(22), "bold"), fill=GREEN, justify="center",
             tags="banner")
         if self.li + 1 < len(self.level_seq):
             self._after(self._start_level, 1400, self.li + 1)
@@ -1433,7 +1433,7 @@ class WhackMoleTask(tk.Frame):
             # 点空了：不算漏掉，只记失误，洞口闪一下红提示
             self.st["errors"] = int(self.st.get("errors") or 0) + 1
             self.canvas.create_text(
-                e.x, e.y - 18, text="点空啦", font=(FONT, 12, "bold"),
+                e.x, e.y - 18, text="点空啦", font=(FONT, ui_theme.fs(12), "bold"),
                 fill=RED, tags="fx")
             self._after(self.canvas.delete, 350, "fx")
 
@@ -1456,7 +1456,7 @@ class WhackMoleTask(tk.Frame):
                 self.canvas.itemconfig(it, fill="#e2703a")
             self.canvas.create_text(
                 self.mole_bbox[0] + (self.mole_bbox[2] - self.mole_bbox[0]) / 2,
-                self.mole_bbox[1] - 16, text="啪！", font=(FONT, 16, "bold"),
+                self.mole_bbox[1] - 16, text="啪！", font=(FONT, ui_theme.fs(16), "bold"),
                 fill=RED, tags="fx")
             self._after(self.canvas.delete, 300, "fx")
         except Exception:
@@ -1520,7 +1520,7 @@ class WhackMoleTask(tk.Frame):
         # 横幅按画布居中、字号收一点 —— 大画布（5×5）上也不挡洞口和按钮
         cx, cy = self.cv_w // 2, self.cv_h // 2
         self.canvas.create_text(
-            cx, cy - 34, text="完成啦！", font=(FONT, 28, "bold"),
+            cx, cy - 34, text="完成啦！", font=(FONT, ui_theme.fs(28), "bold"),
             fill=GREEN, tags="banner")
         lines = [f"打中 {hits} / {total} 只 · 漏掉 {escaped} 只 · "
                  f"命中率 {acc:.0f}% · 平均反应 {react:.1f} 秒"]
@@ -1531,10 +1531,10 @@ class WhackMoleTask(tk.Frame):
                 ((k, self.level_stat[k]) for k in self.level_seq
                  if k in self.level_stat)))
         self.canvas.create_text(cx, cy + 26, text="\n".join(lines),
-                                font=(FONT, 13), fill=INK, justify="center",
+                                font=(FONT, ui_theme.fs(13)), fill=INK, justify="center",
                                 tags="banner")
         self.prog_label.config(text="地鼠跑啦，手要快哦！", fg=GRAY,
-                               font=(FONT, 12))
+                               font=(FONT, ui_theme.fs(12)))
 
     def _restart(self):
         self.panel.reset(self.task,
@@ -1573,10 +1573,10 @@ class TypingPanel(tk.Frame):
         head.pack(fill="x", padx=16, pady=(12, 0))
         name = (self.cfg.get(task) or {}).get("name") or task
         tk.Label(head, text=name, bg=BG, fg=INK,
-                 font=(FONT, 15, "bold")).pack(side="left")
+                 font=(FONT, ui_theme.fs(15), "bold")).pack(side="left")
         hint = tk.Label(head, text="不计分，比一比谁打得又快又准！"
                                    "（进度会自动报告给老师）",
-                        bg=BG, fg=GRAY, font=(FONT, 11), justify="left")
+                        bg=BG, fg=GRAY, font=(FONT, ui_theme.fs(11)), justify="left")
         hint.pack(side="left", padx=10)
         _auto_wrap(hint, head, pad=200)
 
@@ -1600,7 +1600,7 @@ class TypingPanel(tk.Frame):
         cfg = self.cfg.get(self.task)
         if cfg is None:
             tk.Label(self.stage, text="本场考试没有配置这个打字任务",
-                     bg=BG, fg=GRAY, font=(FONT, 13)).pack(expand=True)
+                     bg=BG, fg=GRAY, font=(FONT, ui_theme.fs(13))).pack(expand=True)
             return
         if self.task == "whack_mole":
             cls = WhackMoleTask
@@ -1646,7 +1646,7 @@ class TypingPanel(tk.Frame):
             # 打字任务已到最后一个：下一题去画板/拼豆创作，没有画图就去交卷
             label, cb = self.tail_next
             tk.Button(self.nav_bar, text=label, command=cb,
-                      font=(FONT, 11), padx=16, pady=6, bg=BLUE, fg="white",
+                      font=(FONT, ui_theme.fs(11)), padx=16, pady=6, bg=BLUE, fg="white",
                       relief="flat", bd=0, cursor="hand2",
                       activebackground=BLUE_D
                       ).pack(side="right", padx=(8, 0))
@@ -1659,7 +1659,7 @@ class TypingPanel(tk.Frame):
         tk.Button(self.nav_bar, text=text,
                   command=(lambda k=key: self.on_goto(k)) if self.on_goto
                   else (lambda: None),
-                  font=(FONT, 11), padx=16, pady=6,
+                  font=(FONT, ui_theme.fs(11)), padx=16, pady=6,
                   bg=BLUE if primary else "SystemButtonFace",
                   fg="white" if primary else INK,
                   relief="flat" if primary else "solid",

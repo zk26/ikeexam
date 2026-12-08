@@ -324,7 +324,7 @@ class App:
     def _build_signature(self):
         self.signature = tk.Label(
             self.root, text=SIGNATURE, bg=BG, fg=GRAY,
-            font=(FONT, 9), anchor="e", cursor="hand2")
+            font=(FONT, ui_theme.fs(9)), anchor="e", cursor="hand2")
         self.signature.pack(side="bottom", fill="x", anchor="e",
                             padx=14, pady=5)
         self.signature.bind("<Button-1>", open_site)
@@ -556,12 +556,12 @@ class App:
                             highlightbackground=LINE, highlightthickness=2)
             card.place(relx=0.5, rely=0.5, anchor="center")
             tk.Label(card, text="加载出错", bg=CARD, fg=RED,
-                     font=(FONT, 16, "bold")).pack(pady=(0, 10))
+                     font=(FONT, ui_theme.fs(16), "bold")).pack(pady=(0, 10))
             tk.Label(card, text=msg, bg=CARD, fg=GRAY,
-                     font=(FONT, 11), wraplength=400,
+                     font=(FONT, ui_theme.fs(11)), wraplength=400,
                      justify="center").pack()
             tk.Button(card, text="重试", command=self.refresh,
-                      bg=BLUE, fg=INK, font=(FONT, 11),
+                      bg=BLUE, fg=INK, font=(FONT, ui_theme.fs(11)),
                       padx=20, pady=6, relief="flat").pack(pady=(16, 0))
         self.swap(b)
 
@@ -687,7 +687,7 @@ class App:
         """
         bar = tk.Frame(parent, bg=CARD)
         tk.Button(bar, text=text, command=self.request_exit,
-                  font=(FONT, 10), padx=14, pady=4,
+                  font=(FONT, ui_theme.fs(10)), padx=14, pady=4,
                   relief="flat", fg=GRAY, cursor="hand2").pack()
         return bar
 
@@ -718,24 +718,24 @@ class App:
             tk.Label(logo_frame, image=self.login_logo, bg=CARD).pack()
         else:
             logo = tk.Label(logo_frame, text="考", bg=BLUE, fg=INK,
-                            font=(FONT, 18, "bold"),
+                            font=(FONT, ui_theme.fs(18), "bold"),
                             width=3, height=1, relief="flat")
             logo.pack()
         badge = tk.Frame(card, bg=BLUE_L, highlightbackground=BLUE,
                          highlightthickness=1)
         badge.pack(pady=(0, 14))
         tk.Label(badge, text="考生登录", bg=BLUE_L,
-                 fg=BLUE_D, font=(FONT, 10, "bold"),
+                 fg=BLUE_D, font=(FONT, ui_theme.fs(10), "bold"),
                  padx=14, pady=5).pack()
         tk.Label(card, text="iKeExam考试中心", bg=CARD,
-                 font=(FONT, 28, "bold"), fg=INK).pack(pady=(2, 22))
+                 font=(FONT, ui_theme.fs(28), "bold"), fg=INK).pack(pady=(2, 22))
 
         # 姓名
         row1 = tk.Frame(card, bg=CARD)
         row1.pack(fill="x", pady=(0, 12))
         tk.Label(row1, text="01  姓名", bg=CARD, width=8, anchor="w",
-                 font=(FONT, 12, "bold"), fg=BLUE_D).pack(side="left")
-        self.e_name = tk.Entry(row1, font=(FONT, 14), width=28,
+                 font=(FONT, ui_theme.fs(12), "bold"), fg=BLUE_D).pack(side="left")
+        self.e_name = tk.Entry(row1, font=(FONT, ui_theme.fs(14)), width=28,
                                relief="solid", bd=1, highlightcolor=BLUE,
                                highlightthickness=2)
         self.e_name.pack(side="left", ipady=8)
@@ -745,26 +745,26 @@ class App:
         row2 = tk.Frame(card, bg=CARD)
         row2.pack(fill="x", pady=(0, 8))
         tk.Label(row2, text="02  座位号", bg=CARD, width=8, anchor="w",
-                 font=(FONT, 12, "bold"), fg=BLUE_D).pack(side="left")
-        self.e_seat = tk.Entry(row2, font=(FONT, 14), width=28,
+                 font=(FONT, ui_theme.fs(12), "bold"), fg=BLUE_D).pack(side="left")
+        self.e_seat = tk.Entry(row2, font=(FONT, ui_theme.fs(14)), width=28,
                                relief="solid", bd=1, highlightcolor=BLUE,
                                highlightthickness=2)
         self.e_seat.pack(side="left", ipady=8)
         self.e_seat.insert(0, self.cfg.seat)
 
         self.login_tip = tk.Label(card, text="", bg=CARD, fg=RED,
-                                  font=(FONT, 10))
+                                  font=(FONT, ui_theme.fs(10)))
         self.login_tip.pack(pady=(8, 0))
 
         tk.Button(card, text="进入考试", command=self.do_login,
-                  bg=BLUE, fg="white", font=(FONT, 14, "bold"),
+                  bg=BLUE, fg="white", font=(FONT, ui_theme.fs(14), "bold"),
                   width=24, pady=12, relief="flat", cursor="hand2",
                   activebackground=BLUE_D).pack(pady=(16, 10))
 
         self._exit_bar(card, "退出程序").pack(pady=(16, 0))
 
         tk.Button(card, text="关于本软件", command=self.show_about,
-                  bg=CARD, fg=GRAY, font=(FONT, 9), relief="flat",
+                  bg=CARD, fg=GRAY, font=(FONT, ui_theme.fs(9)), relief="flat",
                   cursor="hand2", activebackground=CARD,
                   activeforeground=BLUE).pack(pady=(6, 0))
 
@@ -792,28 +792,28 @@ class App:
         info.pack(side="left", fill="both", expand=True, padx=(0, 22))
 
         tk.Label(info, text="iKeExam考试中心", bg=CARD, fg=INK,
-                 font=(FONT, 18, "bold")).pack(anchor="w")
+                 font=(FONT, ui_theme.fs(18), "bold")).pack(anchor="w")
         tk.Label(info, text="小可属于大茂小可", bg=CARD, fg=BLUE,
-                 font=(FONT, 11, "bold")).pack(
+                 font=(FONT, ui_theme.fs(11), "bold")).pack(
                      anchor="w", pady=(6, 10))
         tk.Label(info, text="机房考试系统：理论题在线作答，\nWPS 实操题自动评分。",
-                 bg=CARD, fg=GRAY_D, font=(FONT, 10),
+                 bg=CARD, fg=GRAY_D, font=(FONT, ui_theme.fs(10)),
                  wraplength=300, justify="left").pack(anchor="w")
 
         site = tk.Label(info, text=SITE, bg=CARD, fg=BLUE,
-                        font=(FONT, 10), cursor="hand2")
+                        font=(FONT, ui_theme.fs(10)), cursor="hand2")
         site.pack(anchor="w", pady=(14, 4))
         site.bind("<Button-1>", open_site)
         repo = tk.Label(info, text="https://github.com/zk26/ikeexam", bg=CARD,
-                        fg=BLUE, font=(FONT, 9), cursor="hand2")
+                        fg=BLUE, font=(FONT, ui_theme.fs(9)), cursor="hand2")
         repo.pack(anchor="w")
         repo.bind("<Button-1>", lambda event: webbrowser.open(
             "https://github.com/zk26/ikeexam"))
         tk.Label(info, text="MIT License · 全部功能免费开源", bg=CARD, fg=GRAY,
-                 font=(FONT, 9)).pack(anchor="w", pady=(10, 0))
+                 font=(FONT, ui_theme.fs(9))).pack(anchor="w", pady=(10, 0))
         tk.Label(info, text="右侧二维码为作者个人自愿赞赏渠道：\n"
                             "不购买任何功能或授权，不构成技术支持或商业背书。",
-                 bg=CARD, fg=GRAY, font=(FONT, 9), justify="left",
+                 bg=CARD, fg=GRAY, font=(FONT, ui_theme.fs(9)), justify="left",
                  wraplength=300).pack(anchor="w", pady=(4, 0))
 
         image = Image.open(_about_qr_path())
@@ -822,10 +822,10 @@ class App:
         win._about_qr = photo
         tk.Label(body, image=photo, bg=CARD).pack(side="right")
         tk.Label(body, text="赞助作者", bg=CARD, fg=GRAY,
-                 font=(FONT, 9)).pack(side="right", pady=(6, 0))
+                 font=(FONT, ui_theme.fs(9))).pack(side="right", pady=(6, 0))
 
         tk.Button(win, text="关闭", command=win.destroy,
-                  font=(FONT, 10), padx=22, pady=4,
+                  font=(FONT, ui_theme.fs(10)), padx=22, pady=4,
                   relief="flat", cursor="hand2").pack(pady=(0, 18))
         ui_theme.center_on_parent(win, self.root)
         ui_theme.apply_to_tk(win, self.ui_tokens)
@@ -888,35 +888,35 @@ class App:
         card.place(relx=0.5, rely=0.5, anchor="center")
 
         tk.Label(card, text="正在连接考试服务器", bg=CARD,
-                 font=(FONT, 17, "bold"), fg=INK).pack(pady=(0, 16))
+                 font=(FONT, ui_theme.fs(17), "bold"), fg=INK).pack(pady=(0, 16))
 
         self.conn_status = tk.Label(card, text="正在自动寻找…", bg=CARD,
-                                    fg=BLUE, font=(FONT, 12),
+                                    fg=BLUE, font=(FONT, ui_theme.fs(12)),
                                     wraplength=400, justify="center")
         self.conn_status.pack(pady=(0, 14))
 
         # 转圈提示
         self.conn_dot = tk.Label(card, text="●  ●  ●", bg=CARD, fg=BLUE,
-                                 font=(FONT, 10))
+                                 font=(FONT, ui_theme.fs(10)))
         self.conn_dot.pack()
 
         # 刷新（重新寻找）+ 手动输入：一直显示，学生/老师随时能重试
         bar = tk.Frame(card, bg=CARD)
         bar.pack(pady=(18, 0))
         tk.Button(bar, text="重新寻找服务器", command=self.retry_connect,
-                  bg=BLUE, fg=INK, font=(FONT, 11, "bold"),
+                  bg=BLUE, fg=INK, font=(FONT, ui_theme.fs(11), "bold"),
                   padx=16, pady=8, relief="flat", cursor="hand2",
                   activebackground=BLUE_D).pack(side="left", padx=4)
         self.btn_manual = tk.Button(
             bar, text="手动输入服务器地址", command=self.build_manual,
-            font=(FONT, 11), padx=16, pady=8, relief="flat",
+            font=(FONT, ui_theme.fs(11)), padx=16, pady=8, relief="flat",
             fg=BLUE, cursor="hand2", bg=BLUE_L, activebackground=BLUE)
         self.btn_manual.pack(side="left", padx=4)
 
         # 被名单拦下时用：回登录页改姓名/座位号（本来就没让进，允许直接回）
         self.btn_relogin = tk.Button(
             bar, text="换个学生登录", command=lambda: self.back_to_login(force=True),
-            font=(FONT, 11), padx=16, pady=8, relief="flat",
+            font=(FONT, ui_theme.fs(11)), padx=16, pady=8, relief="flat",
             fg="white", cursor="hand2", bg=ORANGE, activebackground="#c2410c")
 
         self._exit_bar(card, "退出程序").pack(pady=(16, 0))
@@ -1158,15 +1158,15 @@ class App:
         card.place(relx=0.5, rely=0.5, anchor="center")
 
         tk.Label(card, text="服务器地址", bg=CARD,
-                 font=(FONT, 13, "bold")).pack(anchor="w")
+                 font=(FONT, ui_theme.fs(13), "bold")).pack(anchor="w")
         tk.Label(card, text="http://IP:端口", bg=CARD,
-                 fg=GRAY, font=(FONT, 10)).pack(anchor="w", pady=(2, 8))
+                 fg=GRAY, font=(FONT, ui_theme.fs(10))).pack(anchor="w", pady=(2, 8))
 
-        e = tk.Entry(card, font=(FONT, 13), width=30, relief="solid", bd=1)
+        e = tk.Entry(card, font=(FONT, ui_theme.fs(13)), width=30, relief="solid", bd=1)
         e.pack(ipady=6)
         e.insert(0, self.cfg.fallback or "")
 
-        tip = tk.Label(card, text="", bg=CARD, fg=RED, font=(FONT, 10))
+        tip = tk.Label(card, text="", bg=CARD, fg=RED, font=(FONT, ui_theme.fs(10)))
         tip.pack(pady=(8, 0))
 
         def ok():
@@ -1234,11 +1234,11 @@ class App:
         bar = tk.Frame(card, bg=CARD)
         bar.pack(pady=(14, 0))
         connect_btn = tk.Button(bar, text="连接", command=ok, bg=BLUE, fg=INK,
-                                font=(FONT, 11), padx=20, pady=6,
+                                font=(FONT, ui_theme.fs(11)), padx=20, pady=6,
                                 relief="flat", cursor="hand2")
         connect_btn.pack(side="left", padx=5)
         tk.Button(bar, text="取消", command=win.destroy,
-                  font=(FONT, 11), padx=20, pady=6).pack(side="left", padx=5)
+                  font=(FONT, ui_theme.fs(11)), padx=20, pady=6).pack(side="left", padx=5)
         e.bind("<Return>", lambda ev: ok())
         win.bind("<Escape>", lambda event: win.destroy())
         ui_theme.apply_to_tk(win, self.ui_tokens)
@@ -1270,7 +1270,7 @@ class App:
         tk.Label(self.banner,
                  text=f"连接已断开，正在自动重连…（{msg}）",
                  bg=_UI["coral"], fg=INK,
-                 font=(FONT, 11)).pack(expand=True)
+                 font=(FONT, ui_theme.fs(11))).pack(expand=True)
 
     # ---------- 界面 1：等待 ----------
     def build_wait(self, f=None):
@@ -1286,7 +1286,7 @@ class App:
             top.pack(fill="x", side="top")
             top.pack_propagate(False)
             tk.Label(top, text="iKeExam考试中心", bg=_UI["lavender"], fg=INK,
-                     font=(FONT, 18, "bold")).pack(expand=True)
+                     font=(FONT, ui_theme.fs(18), "bold")).pack(expand=True)
 
             # 主体区域
             body = tk.Frame(p, bg=BG)
@@ -1299,7 +1299,7 @@ class App:
 
             # 标题
             tk.Label(card, text="等待老师开始考试", bg=CARD,
-                     font=(FONT, 22, "bold")).pack(pady=(0, 16))
+                     font=(FONT, ui_theme.fs(22), "bold")).pack(pady=(0, 16))
 
             # 身份信息卡片
             info_frame = tk.Frame(card, bg=_UI["mint"], padx=22, pady=14,
@@ -1307,22 +1307,22 @@ class App:
             info_frame.pack(fill="x", pady=(0, 12))
             who = f"{self.cfg.name or '免密码考生'}　座位 {self.cfg.seat or '按 IP 识别'}"
             tk.Label(info_frame, text=who, bg=_UI["mint"], fg=INK,
-                     font=(FONT, 17, "bold")).pack()
+                     font=(FONT, ui_theme.fs(17), "bold")).pack()
             tk.Label(info_frame, text=f"本机: {self.cfg.hostname}"
                                       f"（标识 {self.cfg.client_id}）",
                      bg=_UI["mint"], fg=GRAY,
-                     font=(FONT, 11)).pack()
+                     font=(FONT, ui_theme.fs(11))).pack()
 
             # 服务器信息
             server_name = self.client.state.get("server_name") or ""
             self.lbl_server = tk.Label(
                 card, text=f"服务器: {server_name or self.cfg.server or '正在寻找…'}",
-                bg=CARD, fg=GRAY, font=(FONT, 11))
+                bg=CARD, fg=GRAY, font=(FONT, ui_theme.fs(11)))
             self.lbl_server.pack(pady=(4, 2))
 
             # 状态文字
             self.wait_status = tk.Label(card, text="已连接，等待老师开始考试", bg=CARD,
-                                        fg=GREEN, font=(FONT, 13, "bold"),
+                                        fg=GREEN, font=(FONT, ui_theme.fs(13), "bold"),
                                         wraplength=420, justify="center")
             self.wait_status.pack(pady=(8, 20))
 
@@ -1330,14 +1330,14 @@ class App:
             bar = tk.Frame(card, bg=CARD)
             bar.pack()
             tk.Button(bar, text="重新寻找服务器", command=self.rediscover,
-                      bg=BLUE, fg=INK, font=(FONT, 11),
+                      bg=BLUE, fg=INK, font=(FONT, ui_theme.fs(11)),
                       padx=16, pady=6, relief="flat").pack(side="left", padx=4)
             tk.Button(bar, text="刷新状态", command=self.refresh,
-                      font=(FONT, 11),
+                      font=(FONT, ui_theme.fs(11)),
                       padx=16, pady=6).pack(side="left", padx=4)
             # 姓名/座位号填错了，或者这台机器换人坐了 → 重新登录
             tk.Button(bar, text="重新登录（换考生）", command=self.back_to_login,
-                      font=(FONT, 11), padx=16, pady=6,
+                      font=(FONT, ui_theme.fs(11)), padx=16, pady=6,
                       relief="flat", fg=BLUE, bg=BLUE_L,
                       cursor="hand2").pack(side="left", padx=4)
             self._exit_bar(bar, "退出程序").pack(side="left", padx=4)
@@ -1435,7 +1435,7 @@ class App:
             nav.pack(fill="x")
             nav.pack_propagate(False)
             tk.Label(nav, text=title, bg=_UI["lavender"], fg=INK,
-                     font=(FONT, 14, "bold")).pack(side="left",
+                     font=(FONT, ui_theme.fs(14), "bold")).pack(side="left",
                                                                  padx=(16, 14))
             # 导航标签：题型多了放不下时可以横向滑动（左右箭头 + 滚轮）
             tabs_wrap = tk.Frame(nav, bg=_UI["lavender"])
@@ -1459,7 +1459,7 @@ class App:
                 btn = tk.Button(inner, text=label,
                                 command=lambda k=key: self.switch_tab(k),
                                 bg=_UI["lemon"], fg=INK, relief="solid", bd=2,
-                                font=(FONT, 11, "bold"), padx=12, pady=6,
+                                font=(FONT, ui_theme.fs(11), "bold"), padx=12, pady=6,
                                 cursor="hand2", activebackground=_UI["yellow"],
                                 activeforeground=INK)
                 btn.pack(side="left", padx=2, pady=9)
@@ -1487,24 +1487,24 @@ class App:
                 w.bind("<Leave>", _unbind_wheel)
             # 右侧：交卷 / 倒计时 / 考生信息 / 保存状态
             tk.Button(nav, text="交  卷", command=self.submit_all, bg=RED,
-                      fg="white", font=(FONT, 11, "bold"),
+                      fg="white", font=(FONT, ui_theme.fs(11), "bold"),
                       padx=16, pady=4, relief="flat", cursor="hand2",
                       activebackground=RED_D).pack(side="right", padx=(8, 14))
             clock = tk.Frame(nav, bg=_UI["lavender"], padx=12, pady=2)
             clock.pack(side="right", padx=(0, 10))
             tk.Label(clock, text="剩余时间", bg=_UI["lavender"], fg=GRAY,
-                     font=(FONT, 9)).pack()
+                     font=(FONT, ui_theme.fs(9))).pack()
             self.time_label = tk.Label(clock, text="--:--", bg=_UI["lavender"],
-                                       fg=INK, font=("Consolas", 17, "bold"))
+                                       fg=INK, font=("Consolas", ui_theme.fs(17), "bold"))
             self.time_label.pack()
             who = tk.Frame(nav, bg=_UI["lavender"])
             who.pack(side="right", padx=8)
             tk.Label(who, text=self.cfg.name, bg=_UI["lavender"], fg=INK,
-                     font=(FONT, 11, "bold")).pack(anchor="e")
+                     font=(FONT, ui_theme.fs(11), "bold")).pack(anchor="e")
             tk.Label(who, text=f"座位号 {self.cfg.seat}", bg=_UI["lavender"], fg=INK,
-                     font=(FONT, 9)).pack(anchor="e")
+                     font=(FONT, ui_theme.fs(9))).pack(anchor="e")
             self.save_label = tk.Label(nav, text="", bg=_UI["lavender"], fg=GRAY,
-                                       font=(FONT, 9))
+                                       font=(FONT, ui_theme.fs(9)))
             self.save_label.pack(side="right", padx=6)
 
             self.content = tk.Frame(p, bg=BG)
@@ -1562,7 +1562,7 @@ class App:
                 on = (k == key)
                 btn.config(bg=_UI["mint"] if on else _UI["lemon"],
                            fg=INK,
-                           font=(FONT, 11, "bold" if on else "normal"))
+                           font=(FONT, ui_theme.fs(11), "bold" if on else "normal"))
             except Exception:
                 pass
         # ⚠️ 顺序很重要：只要这场考试有理论题，就必须先把试卷拉回来。
@@ -1601,7 +1601,7 @@ class App:
         cfg = self.client.typing_config()
         if not cfg:
             tk.Label(parent, text="本场考试没有打字题", bg=BG, fg=GRAY,
-                     font=(FONT, 13)).pack(expand=True)
+                     font=(FONT, ui_theme.fs(13))).pack(expand=True)
             return
         try:
             from typing_ui import TypingPanel
@@ -1615,7 +1615,7 @@ class App:
         except Exception as e:
             print(f"[打字] 面板加载失败: {e}", flush=True)
             tk.Label(parent, text=f"打字练习加载失败: {e}", bg=BG, fg=RED,
-                     font=(FONT, 12)).pack(expand=True)
+                     font=(FONT, ui_theme.fs(12))).pack(expand=True)
 
     # ---------- 画图小题（画板创作 / 拼豆题，排在考试最后） ----------
     def _render_drawing_into(self, parent, kind="draw"):
@@ -1627,7 +1627,7 @@ class App:
         cfg = self.client.drawing_config()
         if cfg is None:
             tk.Label(parent, text="本场考试没有画图题", bg=BG, fg=GRAY,
-                     font=(FONT, 13)).pack(expand=True)
+                     font=(FONT, ui_theme.fs(13))).pack(expand=True)
             return
         try:
             if kind == "beads":
@@ -1649,7 +1649,7 @@ class App:
         except Exception as e:
             print(f"[画图] 面板加载失败: {e}", flush=True)
             tk.Label(parent, text=f"画图加载失败: {e}", bg=BG, fg=RED,
-                     font=(FONT, 12)).pack(expand=True)
+                     font=(FONT, ui_theme.fs(12))).pack(expand=True)
 
     def _save_drawing(self, panel, done):
         """
@@ -1817,13 +1817,13 @@ class App:
             from drag_ui import DragBoard
         except Exception as e:
             tk.Label(parent, text=f"拖拽题组件加载失败: {e}", bg=CARD, fg=RED,
-                     font=(FONT, 12)).pack(anchor="w")
+                     font=(FONT, ui_theme.fs(12))).pack(anchor="w")
             return
         slots = q.get("slots") or []
         if not slots:
             tk.Label(parent, text="这道拖拽题没有配槽位，请联系老师",
                      bg=CARD, fg=RED,
-                     font=(FONT, 12)).pack(anchor="w")
+                     font=(FONT, ui_theme.fs(12))).pack(anchor="w")
             return
         board = DragBoard(parent, q.get("options") or [], slots,
                           on_change=lambda ans: self.save_current(ans),
@@ -1834,13 +1834,13 @@ class App:
         bar = tk.Frame(parent, bg=CARD)
         bar.pack(anchor="w", pady=(10, 0))
         tk.Button(bar, text="清空重做", command=board.clear,
-                  font=(FONT, 11), padx=14, pady=4,
+                  font=(FONT, ui_theme.fs(11)), padx=14, pady=4,
                   bg=LINE_2, relief="flat", cursor="hand2").pack(side="left")
 
     # ---------- 试卷加载 ----------
     def _load_paper_into(self, parent):
         tk.Label(parent, text="正在加载试卷…", bg=BG, fg=BLUE,
-                 font=(FONT, 14)).pack(expand=True)
+                 font=(FONT, ui_theme.fs(14))).pack(expand=True)
         if getattr(self, "_paper_loading", False):
             return
         self._paper_loading = True
@@ -1914,11 +1914,11 @@ class App:
                         highlightbackground=LINE, highlightthickness=2)
         card.place(relx=0.5, rely=0.5, anchor="center")
         tk.Label(card, text="试卷加载失败", bg=CARD, fg=RED,
-                 font=(FONT, 16, "bold")).pack(pady=(0, 8))
+                 font=(FONT, ui_theme.fs(16), "bold")).pack(pady=(0, 8))
         tk.Label(card, text=msg, bg=CARD, fg=GRAY, wraplength=400,
-                 justify="center", font=(FONT, 11)).pack()
+                 justify="center", font=(FONT, ui_theme.fs(11))).pack()
         tk.Button(card, text="重新加载", command=self._reload_paper,
-                  bg=BLUE, fg=INK, font=(FONT, 11),
+                  bg=BLUE, fg=INK, font=(FONT, ui_theme.fs(11)),
                   padx=20, pady=6, relief="flat").pack(pady=(16, 0))
 
     def _reload_paper(self):
@@ -1934,7 +1934,7 @@ class App:
             idx = self._first_index_of(types)
             if idx is None:
                 tk.Label(parent, text="这一部分没有题目", bg=BG, fg=GRAY,
-                         font=(FONT, 13)).pack(expand=True)
+                         font=(FONT, ui_theme.fs(13))).pack(expand=True)
                 return
             self.sheet.index = idx
 
@@ -1947,11 +1947,11 @@ class App:
         side.pack(side="left", fill="y", padx=(0, 12))
         side.pack_propagate(False)
         tk.Label(side, text="答题卡", bg=CARD, fg=INK,
-                 font=(FONT, 13, "bold")).pack(anchor="w")
+                 font=(FONT, ui_theme.fs(13), "bold")).pack(anchor="w")
         self.sheet_frame = tk.Frame(side, bg=CARD)
         self.sheet_frame.pack(fill="both", expand=True, pady=8)
         self.progress = tk.Label(side, text="", bg=CARD, fg=GRAY_D,
-                                 font=(FONT, 11))
+                                 font=(FONT, ui_theme.fs(11)))
         self.progress.pack(anchor="w")
         legend = tk.Frame(side, bg=CARD)
         legend.pack(anchor="w", pady=(6, 4))
@@ -1963,7 +1963,7 @@ class App:
             chip.pack(side="left", pady=2)
             chip.pack_propagate(False)
             tk.Label(legend, text=txt, bg=CARD, fg=GRAY_D,
-                     font=(FONT, 9)).pack(side="left",
+                     font=(FONT, ui_theme.fs(9))).pack(side="left",
                                                         padx=(4, 8))
 
         # 右：题目区
@@ -1973,7 +1973,7 @@ class App:
         meta = tk.Frame(main, bg=CARD)
         meta.pack(fill="x")
         self.q_no = tk.Label(meta, text="", bg=CARD, fg=BLUE,
-                             font=(FONT, 12, "bold"))
+                             font=(FONT, ui_theme.fs(12), "bold"))
         self.q_no.pack(side="left")
         self.auto_next_var = tk.BooleanVar(value=self.cfg.auto_next)
         self.auto_next_check = ttk.Checkbutton(
@@ -1983,7 +1983,7 @@ class App:
                                     self.auto_next_var.get()) or self.cfg.save())
         self.auto_next_check.pack(side="right", padx=(0, 8))
         self.mark_btn = tk.Button(meta, text="☆ 标记本题", command=self.toggle_mark,
-                                  font=(FONT, 10), padx=10, pady=2,
+                                  font=(FONT, ui_theme.fs(10)), padx=10, pady=2,
                                   relief="flat", bg=LINE_2, cursor="hand2")
         self.mark_btn.pack(side="right")
         # ⚠️ 顺序很关键：底部翻页条**必须先 pack**。
@@ -1994,10 +1994,10 @@ class App:
         tk.Frame(main, bg=LINE, height=1).pack(side="bottom", fill="x",
                                                pady=(10, 0))
         self.prev_btn = tk.Button(nav, text="◀ 上一题", command=self.prev_q,
-                                  font=(FONT, 11), padx=16, pady=6)
+                                  font=(FONT, ui_theme.fs(11)), padx=16, pady=6)
         self.prev_btn.pack(side="left")
         self.next_btn = tk.Button(nav, text="下一题 ▶", command=self.next_q,
-                                  font=(FONT, 11), padx=16, pady=6)
+                                  font=(FONT, ui_theme.fs(11)), padx=16, pady=6)
         self.next_btn.pack(side="left", padx=8)
 
         # 中间内容区：放进可滚动的 Canvas —— 题干/代码再长也能滚，
@@ -2054,7 +2054,7 @@ class App:
         self.stem_img = tk.Label(inner, bg=CARD)
         self.stem_img.bind("<MouseWheel>", _wheel)
         self.q_stem = tk.Label(inner, text="", bg=CARD, wraplength=760,
-                               justify="left", font=(FONT, 15))
+                               justify="left", font=(FONT, ui_theme.fs(15)))
         self.q_stem.pack(anchor="w", pady=(0, 14))
         self.q_stem.bind("<MouseWheel>", _wheel)
         self.opt_frame = tk.Frame(inner, bg=CARD)
@@ -2191,7 +2191,7 @@ class App:
                 # 老样式只有一个系统小圆点，学生经常看不出自己选了没选
                 box, row, mark = self._opt_box()
                 rb = tk.Radiobutton(row, text=f"{tag}. {opt_text}", variable=v, value=tag,
-                                    bg=CARD, font=(FONT, 13), fg=INK,
+                                    bg=CARD, font=(FONT, ui_theme.fs(13)), fg=INK,
                                     anchor="w", justify="left", wraplength=option_wrap,
                                     selectcolor=CARD,
                                     activebackground=CARD, cursor="hand2",
@@ -2217,7 +2217,7 @@ class App:
                 box, row, mark = self._opt_box()
                 bv = tk.BooleanVar(value=(tag in picked))
                 cb = tk.Checkbutton(row, text=f"{tag}. {opt_text}", variable=bv,
-                                    bg=CARD, font=(FONT, 13), fg=INK,
+                                    bg=CARD, font=(FONT, ui_theme.fs(13)), fg=INK,
                                     anchor="w", justify="left", wraplength=option_wrap,
                                     selectcolor=CARD,
                                     activebackground=CARD, cursor="hand2",
@@ -2246,7 +2246,7 @@ class App:
         else:  # blank
             v = tk.StringVar(value=saved or "")
             e = tk.Entry(self.opt_frame, textvariable=v,
-                         font=(FONT, 14), width=44)
+                         font=(FONT, ui_theme.fs(14)), width=44)
             e.pack(anchor="w", pady=6)
             e.bind("<Return>", lambda _event: self.next_q())
             # 输入即存本地（不发网络请求）
@@ -2272,7 +2272,7 @@ class App:
         row = tk.Frame(box, bg=CARD)
         row.pack(fill="x", padx=10, pady=6)
         mark = tk.Label(row, text="", bg=CARD, fg=GREEN, width=3,
-                        font=(FONT, 14, "bold"))
+                        font=(FONT, ui_theme.fs(14), "bold"))
         mark.pack(side="right")
         return box, row, mark
 
@@ -2291,7 +2291,7 @@ class App:
                 b["mark"].config(text="", bg=bg)
                 b["widget"].config(
                     bg=bg, activebackground=bg,
-                    font=(FONT, 13, "bold" if on else "normal"))
+                    font=(FONT, ui_theme.fs(13), "bold" if on else "normal"))
             except Exception:
                 pass
 
@@ -2334,7 +2334,7 @@ class App:
                  text=f"  {lang.upper()} 程序填空（{n_blank} 个空）"
                       f" —— 直接在下面代码的空位里输入",
                  bg="#1E293B", fg="#E2E8F0",
-                 font=(FONT, 11, "bold")).pack(anchor="w")
+                 font=(FONT, ui_theme.fs(11), "bold")).pack(anchor="w")
 
         # ---- 代码区：空位用内嵌输入框，在原文上直接填 ----
         # 高度固定（最多 16 行）：题目再长也不会把下面的控制台和翻页按钮顶出去，
@@ -2347,7 +2347,7 @@ class App:
         ysb.pack(side="right", fill="y")
         txt = tk.Text(code_box, height=min(16, max(6, code.count("\n") + 3)),
                       bg="#0f172a", fg="#e2e8f0", relief="flat",
-                      font=("Consolas", 12), wrap="none",
+                      font=("Consolas", ui_theme.fs(12)), wrap="none",
                       insertbackground="#e2e8f0", padx=14, pady=10)
         txt.pack(side="left", fill="both", expand=True)
         txt.configure(xscrollcommand=xsb.set, yscrollcommand=ysb.set)
@@ -2372,7 +2372,7 @@ class App:
                     value=saved_parts[i] if i < len(saved_parts) else "")
                 width = max(6, min(26, len(var.get()) + 5))
                 e = tk.Entry(txt, textvariable=var, width=width,
-                             font=("Consolas", 12), justify="center",
+                             font=("Consolas", ui_theme.fs(12)), justify="center",
                              bg="#1E293B", fg="#fbbf24",
                              insertbackground="#fbbf24", relief="flat",
                              highlightthickness=2,
@@ -2391,14 +2391,14 @@ class App:
 
         # ---- 控制台：输入 + 运行 + 输出 ----
         tk.Label(parent, text="控制台", bg=CARD, fg=INK,
-                 font=(FONT, 12, "bold")).pack(anchor="w", pady=(6, 2))
+                 font=(FONT, ui_theme.fs(12), "bold")).pack(anchor="w", pady=(6, 2))
         con = tk.Frame(parent, bg="#0f172a")
         con.pack(fill="x")
         tk.Label(con, text="输入（程序里 input() 按顺序读这些行，一行一个）",
                  bg="#0f172a", fg=GRAY,
-                 font=(FONT, 10)).pack(anchor="w", padx=12, pady=(8, 2))
+                 font=(FONT, ui_theme.fs(10))).pack(anchor="w", padx=12, pady=(8, 2))
         self.stdin_box = tk.Text(con, height=3, bg="#111c30", fg="#fbbf24",
-                                 relief="flat", font=("Consolas", 12),
+                                 relief="flat", font=("Consolas", ui_theme.fs(12)),
                                  insertbackground="#fbbf24", padx=12, pady=6)
         self.stdin_box.pack(fill="x", padx=12)
         stdin_pre = (q.get("stdin_data") or "").strip()
@@ -2410,19 +2410,19 @@ class App:
         # Python 检测会启动子进程，放后台，避免卡住界面。
         self.run_btn = tk.Button(
             runbar, text="▶ 运行代码", command=self.run_code,
-            bg=GREEN, fg="white", font=(FONT, 11, "bold"),
+            bg=GREEN, fg="white", font=(FONT, ui_theme.fs(11), "bold"),
             padx=16, pady=5, relief="flat", cursor="hand2",
             activebackground=GREEN_D, state="disabled")
         self.run_btn.pack(side="left")
         self.run_status = tk.Label(runbar, text="", bg="#0f172a", fg=GRAY,
-                                   font=(FONT, 10))
+                                   font=(FONT, ui_theme.fs(10)))
         self.run_status.pack(side="left", padx=12)
         self._start_runner_detection(self.run_btn, self.run_status)
 
         tk.Label(con, text="输出", bg="#0f172a", fg=GRAY,
-                 font=(FONT, 10)).pack(anchor="w", padx=12)
+                 font=(FONT, ui_theme.fs(10))).pack(anchor="w", padx=12)
         self.run_out = tk.Text(con, height=7, bg="#111c30", fg="#4ade80",
-                               relief="flat", font=("Consolas", 12),
+                               relief="flat", font=("Consolas", ui_theme.fs(12)),
                                padx=12, pady=6, wrap="word")
         self.run_out.pack(fill="x", padx=12, pady=(2, 10))
         self.run_out.insert("1.0", "点「运行代码」，输出显示在这里")
@@ -2634,7 +2634,7 @@ class App:
         for n, gi in enumerate(self.card_idx):
             # pady=4：把点按区域撑到约 38×30px，原来太扁容易点错题号
             btn = tk.Button(self.sheet_frame, text=str(n + 1), width=3,
-                            relief="flat", font=(FONT, 10),
+                            relief="flat", font=(FONT, ui_theme.fs(10)),
                             pady=4, cursor="hand2",
                             command=lambda x=gi: self.goto_q(x))
             btn.grid(row=n // cols, column=n % cols, padx=3, pady=3)
@@ -3071,14 +3071,14 @@ class App:
                             highlightbackground=LINE, highlightthickness=2)
             card.place(relx=0.5, rely=0.45, anchor="center")
             tk.Label(card, text="正在提交，请稍等…", bg=CARD, fg=BLUE_D,
-                     font=(FONT, 22, "bold")).pack(pady=(0, 12))
+                     font=(FONT, ui_theme.fs(22), "bold")).pack(pady=(0, 12))
             tk.Label(card, text="提交期间请不要关闭程序、不要关机，\n"
                                 "全部内容上传完成后会显示提交成功。",
                      bg=CARD, fg=GRAY, justify="center",
-                     font=(FONT, 12)).pack()
+                     font=(FONT, ui_theme.fs(12))).pack()
             self.sub_prog = tk.Label(card, text=f"准备上传 0 / {total}",
                                      bg=CARD, fg=INK,
-                                     font=(FONT, 13, "bold"))
+                                     font=(FONT, ui_theme.fs(13), "bold"))
             self.sub_prog.pack(pady=(18, 0))
         self.swap(b)
 
@@ -3119,17 +3119,17 @@ class App:
                             highlightbackground=LINE, highlightthickness=2)
             card.place(relx=0.5, rely=0.45, anchor="center")
             tk.Label(card, text="部分提交失败", bg=CARD, fg=RED,
-                     font=(FONT, 22, "bold")).pack(pady=(0, 10))
+                     font=(FONT, ui_theme.fs(22), "bold")).pack(pady=(0, 10))
             tk.Label(card, text="以下内容上传失败（可能是网络断了一下）：\n"
                      + "\n".join(fail_lines),
                      bg=CARD, fg=INK, justify="left",
-                     font=(FONT, 11)).pack()
+                     font=(FONT, ui_theme.fs(11))).pack()
             if ok_lines:
                 tk.Label(card, text="已经传上去的：\n" + "\n".join(ok_lines),
                          bg=CARD, fg=GRAY, justify="left",
-                         font=(FONT, 10)).pack(pady=(10, 0))
+                         font=(FONT, ui_theme.fs(10))).pack(pady=(10, 0))
             tk.Button(card, text="重新提交", command=self.submit_all,
-                      bg=BLUE, fg=INK, font=(FONT, 13, "bold"),
+                      bg=BLUE, fg=INK, font=(FONT, ui_theme.fs(13), "bold"),
                       padx=26, pady=8, relief="flat", cursor="hand2"
                       ).pack(pady=(18, 0))
         self.swap(b)
@@ -3146,26 +3146,26 @@ class App:
                             highlightbackground=LINE, highlightthickness=2)
             card.place(relx=0.5, rely=0.45, anchor="center")
             tk.Label(card, text="✓ 交卷成功", bg=CARD, fg=GREEN,
-                     font=(FONT, 26, "bold")).pack(pady=(0, 12))
+                     font=(FONT, ui_theme.fs(26), "bold")).pack(pady=(0, 12))
             if ok_lines:
                 tk.Label(card, text="已提交：\n" + "\n".join(ok_lines),
                          bg=CARD, fg=INK, justify="left",
-                         font=(FONT, 11)).pack()
+                         font=(FONT, ui_theme.fs(11))).pack()
             if note:
                 tk.Label(card, text=note, bg="#eff6ff", fg="#1d4ed8",
                          justify="center", wraplength=460,
-                         font=(FONT, 12)).pack(pady=(14, 0))
+                         font=(FONT, ui_theme.fs(12))).pack(pady=(14, 0))
             tk.Label(card, text="━━━━━━━━━━━━━━━━━━\n"
                                 "本机登录已清除。\n"
                                 "请下一位考生重新填写姓名和座位号。",
                      bg=CARD, fg=ORANGE, justify="center",
-                     font=(FONT, 13, "bold")).pack(pady=(16, 0))
+                     font=(FONT, ui_theme.fs(13), "bold")).pack(pady=(16, 0))
             tk.Button(card, text="下一位考生登录", command=lambda: self.back_to_login(force=True),
-                      bg=BLUE, fg=INK, font=(FONT, 13, "bold"),
+                      bg=BLUE, fg=INK, font=(FONT, ui_theme.fs(13), "bold"),
                       padx=26, pady=8, relief="flat", cursor="hand2",
                       activebackground=BLUE_D).pack(pady=(16, 0))
             tk.Button(card, text="关闭考试程序", command=self._quit_app,
-                      bg=RED, fg="white", font=(FONT, 13, "bold"),
+                      bg=RED, fg="white", font=(FONT, ui_theme.fs(13), "bold"),
                       padx=26, pady=8, relief="flat", cursor="hand2",
                       activebackground="#b91c1c").pack(pady=(8, 0))
         self.swap(b)
@@ -3233,16 +3233,16 @@ class App:
             top.pack(fill="x")
             top.pack_propagate(False)
             tk.Label(top, text="考试已暂停", bg=_UI["lemon"], fg=INK,
-                     font=(FONT, 16, "bold")).pack(expand=True)
+                     font=(FONT, ui_theme.fs(16), "bold")).pack(expand=True)
             body = tk.Frame(p, bg=BG)
             body.pack(fill="both", expand=True)
             card = tk.Frame(body, bg=CARD, padx=48, pady=44,
                             highlightbackground=LINE, highlightthickness=2)
             card.place(relx=0.5, rely=0.45, anchor="center")
             tk.Label(card, text="考试已暂停", bg=CARD, fg=ORANGE,
-                     font=(FONT, 22, "bold")).pack(pady=(0, 10))
+                     font=(FONT, ui_theme.fs(22), "bold")).pack(pady=(0, 10))
             tk.Label(card, text="计时已停止 · 已保存", bg=CARD, fg=GRAY,
-                     font=(FONT, 12)).pack()
+                     font=(FONT, ui_theme.fs(12))).pack()
         self.swap(b)
 
     # ---------- 界面 3：实操题（导航里的一个标签）----------
@@ -3291,7 +3291,7 @@ class App:
             if multi:
                 head += f"   第 {idx + 1} / {len(tasks)} 道：{task.get('name', '')}"
             tk.Label(top, text=head, bg=_UI["mint"], fg=INK,
-                     font=(FONT, 14, "bold")).pack(side="left", padx=20)
+                     font=(FONT, ui_theme.fs(14), "bold")).pack(side="left", padx=20)
             # 倒计时只放在顶部导航栏（self.time_label 在 build_exam 里创建），
             # 这里不再自建 —— 以前这里会覆盖掉导航栏时钟的引用，
             # 导致导航栏「剩余时间」停在 --:-- 不再刷新
@@ -3315,40 +3315,40 @@ class App:
             prev_key = keys[i_cur - 1] if i_cur > 0 else None
             next_key = (keys[i_cur + 1] if 0 <= i_cur < len(keys) - 1 else None)
             tk.Label(navbox, text="切换题型", bg=CARD, fg=GRAY,
-                     font=(FONT, 9)).pack(anchor="w", pady=(0, 4))
+                     font=(FONT, ui_theme.fs(9))).pack(anchor="w", pady=(0, 4))
             if prev_key:
                 tk.Button(navbox, text=f"◀ {labels.get(prev_key, prev_key)}",
                           command=lambda k=prev_key: self.switch_tab(k),
-                          bg=LINE_2, fg=INK, font=(FONT, 10),
+                          bg=LINE_2, fg=INK, font=(FONT, ui_theme.fs(10)),
                           relief="flat", cursor="hand2", padx=8, pady=6,
                           anchor="w", wraplength=196,
                           justify="left").pack(fill="x", pady=2)
             if next_key:
                 tk.Button(navbox, text=f"{labels.get(next_key, next_key)} ▶",
                           command=lambda k=next_key: self.switch_tab(k),
-                          bg=BLUE, fg=INK, font=(FONT, 10, "bold"),
+                          bg=BLUE, fg=INK, font=(FONT, ui_theme.fs(10), "bold"),
                           relief="flat", cursor="hand2", padx=8, pady=6,
                           anchor="w", wraplength=196, justify="left",
                           activebackground=BLUE_D).pack(fill="x", pady=2)
             if not prev_key and not next_key:
                 tk.Label(navbox, text="（已经是最后一个部分）", bg=CARD, fg=GRAY,
-                         font=(FONT, 9), wraplength=200,
+                         font=(FONT, ui_theme.fs(9)), wraplength=200,
                          justify="left").pack(anchor="w")
 
             tk.Label(side, text="操作题清单", bg=CARD, fg=INK,
-                     font=(FONT, 12, "bold")).pack(anchor="w")
+                     font=(FONT, ui_theme.fs(12), "bold")).pack(anchor="w")
             for i, t in enumerate(tasks):
                 mark = "[已交] " if t.get("submitted") else ""
                 btn = tk.Button(
                     side, text=f"{mark}{i + 1}. {t.get('name', '')}",
                     anchor="w", justify="left", wraplength=196,
-                    font=(FONT, 10, "bold" if i == idx else "normal"),
+                    font=(FONT, ui_theme.fs(10), "bold" if i == idx else "normal"),
                     bg=BLUE_L if i == idx else CARD, fg=BLUE_D if i == idx else INK,
                     relief="flat", cursor="hand2", padx=8, pady=6,
                     command=lambda x=i: self.switch_task(x))
                 btn.pack(fill="x", pady=2)
             tk.Label(side, text="[已交] 已提交 · 点题号切换",
-                     bg=CARD, fg=GRAY, font=(FONT, 9),
+                     bg=CARD, fg=GRAY, font=(FONT, ui_theme.fs(9)),
                      wraplength=200, justify="left").pack(anchor="w", pady=(8, 0))
 
             # 中：考试要求
@@ -3356,8 +3356,8 @@ class App:
                             highlightbackground=LINE, highlightthickness=2)
             left.pack(side="left", fill="both", expand=True)
             tk.Label(left, text="考试要求", bg=CARD, fg=INK,
-                     font=(FONT, 13, "bold")).pack(anchor="w")
-            t = tk.Text(left, wrap="word", font=(FONT, 12),
+                     font=(FONT, ui_theme.fs(13), "bold")).pack(anchor="w")
+            t = tk.Text(left, wrap="word", font=(FONT, ui_theme.fs(12)),
                         bg=LINE_2, relief="flat", padx=12, pady=10,
                         highlightbackground=LINE, highlightthickness=2)
             t.insert("1.0", task.get("requirement") or "（老师未填写要求）")
@@ -3371,7 +3371,7 @@ class App:
             right.pack_propagate(False)
 
             tk.Label(right, text="操作", bg=CARD, fg=INK,
-                     font=(FONT, 13, "bold")).pack(anchor="w")
+                     font=(FONT, ui_theme.fs(13), "bold")).pack(anchor="w")
 
             # ---- 四步提示，学生知道现在该干什么 ----
             steps = tk.Frame(right, bg=LINE_2, padx=8, pady=6)
@@ -3383,10 +3383,10 @@ class App:
                     "④ 点顶部「交卷」统一提交"], 1):
                 tk.Label(steps, text=s, bg=LINE_2,
                          fg=RED if i == 3 else INK,
-                         font=(FONT, 10, "bold"),
+                         font=(FONT, ui_theme.fs(10), "bold"),
                          wraplength=264, justify="left").pack(anchor="w")
 
-            self.mat_box = tk.Listbox(right, height=4, font=(FONT, 10),
+            self.mat_box = tk.Listbox(right, height=4, font=(FONT, ui_theme.fs(10)),
                                       highlightbackground=LINE, highlightthickness=2)
             self.mat_box.pack(fill="x", pady=(0, 4))
             for m in (task.get("materials") or []):
@@ -3395,7 +3395,7 @@ class App:
                 self.mat_box.insert("end", "（这道题没有素材）")
 
             tk.Button(right, text="① 下载素材", command=self.do_download,
-                      bg=BLUE, fg=INK, font=(FONT, 11, "bold"),
+                      bg=BLUE, fg=INK, font=(FONT, ui_theme.fs(11), "bold"),
                       relief="flat", pady=8, cursor="hand2",
                       activebackground=BLUE_D).pack(fill="x", pady=(0, 2))
             # 下载进度条：素材大时不至于"点了没反应"
@@ -3403,23 +3403,23 @@ class App:
                                           maximum=100, length=260)
             self.dl_bar.pack(fill="x", pady=(0, 2))
             self.dl_label = tk.Label(right, text="尚未下载", bg=CARD, fg=GRAY,
-                                     font=(FONT, 9))
+                                     font=(FONT, ui_theme.fs(9)))
             self.dl_label.pack(anchor="w", pady=(0, 6))
 
             # 答卷状态：每次切到这道题都重新扫一遍本机目录（见 refresh_task_state）
             self.ans_label = tk.Label(right, text="", bg=CARD, fg=GRAY,
-                                      font=(FONT, 9),
+                                      font=(FONT, ui_theme.fs(9)),
                                       wraplength=264, justify="left")
             self.ans_label.pack(anchor="w", pady=(0, 4))
 
             tk.Button(right, text=f"② 打开 {wps.LABEL.get(etype, etype)}（带素材）",
                       command=lambda: self.do_open(etype),
-                      bg=GREEN, fg="white", font=(FONT, 11, "bold"),
+                      bg=GREEN, fg="white", font=(FONT, ui_theme.fs(11), "bold"),
                       relief="flat", pady=8, cursor="hand2",
                       activebackground=GREEN_D).pack(fill="x", pady=3)
             tk.Button(right, text="悬浮题目窗（边做边看）",
                       command=self.show_float_req,
-                      font=(FONT, 10), pady=6,
+                      font=(FONT, ui_theme.fs(10)), pady=6,
                       relief="flat", bg=BLUE_L, fg=BLUE_D,
                       cursor="hand2").pack(fill="x", pady=3)
             # 两个"打开文件夹"按钮放同一排：答卷存 IkeeAnswer，素材在考试编号目录
@@ -3427,29 +3427,29 @@ class App:
             dir_row.pack(fill="x", pady=3)
             tk.Button(dir_row, text="③ 打开 IkeeAnswer\n文件夹（存这里）",
                       command=self.do_open_dir,
-                      font=(FONT, 10, "bold"), pady=5,
+                      font=(FONT, ui_theme.fs(10), "bold"), pady=5,
                       relief="flat", bg=ORANGE_L, fg=ORANGE_D,
                       cursor="hand2").pack(side="left", fill="x", expand=True)
             tk.Button(dir_row, text="打开\n素材文件夹",
                       command=self.do_open_mat_dir,
-                      font=(FONT, 10), pady=5,
+                      font=(FONT, ui_theme.fs(10)), pady=5,
                       relief="flat", bg=LINE_2, cursor="hand2"
                       ).pack(side="left", fill="x", expand=True, padx=(3, 0))
 
             save_name = task.get("save_as") or "座位号_姓名" + EXT_OF.get(
                 etype, ".docx")
             tk.Label(right, text=f"保存为：{save_name}", bg=CARD,
-                     fg=GRAY, font=(FONT, 10), wraplength=270,
+                     fg=GRAY, font=(FONT, ui_theme.fs(10)), wraplength=270,
                      justify="left").pack(anchor="w", pady=(12, 0))
 
             # 目录提示：让学生一眼看到素材在哪、答卷该存哪
             self.path_label = tk.Label(right, text="", bg=CARD, fg=GRAY_DIM,
-                                       font=(FONT, 8),
+                                       font=(FONT, ui_theme.fs(8)),
                                        wraplength=264, justify="left")
             self.path_label.pack(anchor="w", pady=(4, 0))
 
             self.status = tk.Label(right, text="", bg=CARD, fg=BLUE,
-                                   font=(FONT, 10), wraplength=270,
+                                   font=(FONT, ui_theme.fs(10)), wraplength=270,
                                    justify="left")
             self.status.pack(anchor="w", pady=(8, 0))
 
@@ -3656,10 +3656,10 @@ class App:
         bar.pack(fill="x")
         bar.pack_propagate(False)
         self._float_title = tk.Label(bar, text=f"题目：{name}", bg=BLUE, fg=INK,
-                                     font=(FONT, 11, "bold"))
+                                     font=(FONT, ui_theme.fs(11), "bold"))
         self._float_title.pack(side="left", padx=10)
         tk.Label(bar, text="按住蓝条可拖动", bg=BLUE, fg=INK,
-                 font=(FONT, 9)).pack(side="left")
+                 font=(FONT, ui_theme.fs(9))).pack(side="left")
 
         top_var = tk.BooleanVar(value=True)
         tk.Checkbutton(bar, text="置顶", variable=top_var,
@@ -3667,7 +3667,7 @@ class App:
                                                       bool(top_var.get())),
                        bg=BLUE, fg=INK, selectcolor=BLUE_D,
                        activebackground=BLUE, activeforeground=INK,
-                       font=(FONT, 9),
+                       font=(FONT, ui_theme.fs(9)),
                        highlightthickness=0).pack(side="right", padx=6)
 
         def resize(d):
@@ -3675,10 +3675,10 @@ class App:
             self._float_body.config(font=(FONT, self._float_size))
 
         tk.Button(bar, text="A+", command=lambda: resize(1), bg=BLUE_D, fg="white",
-                  relief="flat", font=(FONT, 9), padx=6,
+                  relief="flat", font=(FONT, ui_theme.fs(9)), padx=6,
                   cursor="hand2").pack(side="right", padx=2)
         tk.Button(bar, text="A-", command=lambda: resize(-1), bg=BLUE_D, fg="white",
-                  relief="flat", font=(FONT, 9), padx=6,
+                  relief="flat", font=(FONT, ui_theme.fs(9)), padx=6,
                   cursor="hand2").pack(side="right", padx=2)
 
         body = tk.Frame(win, bg=CARD, padx=10, pady=8)
@@ -3781,39 +3781,39 @@ class App:
             top.pack(fill="x")
             top.pack_propagate(False)
             tk.Label(top, text="考试已结束", bg=_UI["coral"], fg=INK,
-                     font=(FONT, 16, "bold")).pack(expand=True)
+                     font=(FONT, ui_theme.fs(16), "bold")).pack(expand=True)
             body = tk.Frame(p, bg=BG)
             body.pack(fill="both", expand=True)
             card = tk.Frame(body, bg=CARD, padx=56, pady=52,
                             highlightbackground=LINE, highlightthickness=2)
             card.place(relx=0.5, rely=0.45, anchor="center")
             tk.Label(card, text="考试已结束", bg=CARD, fg=INK,
-                     font=(FONT, 22, "bold")).pack(pady=(0, 8))
+                     font=(FONT, ui_theme.fs(22), "bold")).pack(pady=(0, 8))
             tk.Label(card, text=f"{self.cfg.name or '免密码考生'}　座位号 {self.cfg.seat or '按 IP 识别'}",
                      bg=CARD, fg=GRAY_D,
-                     font=(FONT, 12)).pack()
+                     font=(FONT, ui_theme.fs(12))).pack()
             answered = int(self.client.state.get("theory_answered") or 0)
             total = int(self.client.state.get("theory_total") or 0)
             if total:
                 tk.Label(card, text=f"理论题已答 {answered} / {total} 题",
-                         bg=CARD, fg=BLUE, font=(FONT, 12, "bold")).pack(pady=(10, 0))
+                         bg=CARD, fg=BLUE, font=(FONT, ui_theme.fs(12), "bold")).pack(pady=(10, 0))
             # 老师写的结束语（做完 / 没做完都显示）
             note = ((self.client.state.get("exam") or {})
                     .get("finish_note") or "").strip()
             if note:
                 tk.Label(card, text=note, bg=CARD, fg=GREEN,
-                         font=(FONT, 12, "bold"),
+                         font=(FONT, ui_theme.fs(12), "bold"),
                          wraplength=460, justify="center").pack(pady=(8, 0))
             tk.Label(card, text="请保持坐姿，等待老师开始下一趟考试",
                      bg=CARD, fg=GREEN,
-                     font=(FONT, 12, "bold")).pack(pady=(6, 0))
+                     font=(FONT, ui_theme.fs(12), "bold")).pack(pady=(6, 0))
             tk.Label(card, text="老师开考后你会自动进入，无需重新登录",
                      bg=CARD, fg=GRAY,
-                     font=(FONT, 10)).pack(pady=(2, 0))
+                     font=(FONT, ui_theme.fs(10))).pack(pady=(2, 0))
             # 换考生：这台机器下一节课可能坐着别人，
             # 让他能在这里重新填姓名座位号，不用关掉程序再开
             tk.Button(card, text="重新登录（换考生）", command=self.back_to_login,
-                      bg=BLUE, fg=INK, font=(FONT, 12, "bold"),
+                      bg=BLUE, fg=INK, font=(FONT, ui_theme.fs(12), "bold"),
                       padx=20, pady=8, relief="flat", cursor="hand2",
                       activebackground=BLUE_D).pack(pady=(26, 6))
             # 考试已结束，可以退出了

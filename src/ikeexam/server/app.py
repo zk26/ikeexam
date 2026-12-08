@@ -250,6 +250,8 @@ TYPE_NAME = {"word": "WPS文字", "excel": "WPS表格", "ppt": "WPS演示"}
 # 题型中文名（含程序填空）
 QTYPE_CN = {"single": "单选", "multi": "多选", "judge": "判断",
             "blank": "填空", "code": "程序填空", "drag": "拖拽题"}
+STATUS_CN = {"draft": "未开始", "running": "进行中", "paused": "已暂停",
+             "stopped": "已结束"}
 
 # 服务名 / 端口：给学生端自动发现用
 SERVER_NAME = os.environ.get("EXAM_SERVER_NAME", "机房考试服务器")
@@ -1724,6 +1726,43 @@ def admin_api_exam_scores(eid):
     return jsonify({"ok": True, "exam": ex, "rows": db.full_report(eid),
                     "summary": db.class_summary(eid), "stats": db.stats(eid),
                     "tasks": db.exam_tasks(eid)})
+
+
+@app.route("/admin_api/exam/<int:eid>/detail")
+def admin_api_exam_paper_detail(eid):
+    """考试详情：进行中、已结束也能只读查看试卷题目和实操题。"""
+    if not _admin_ok():
+        return _admin_fail("未登录", 401)
+    ex, error = _admin_exam_or_404(eid)
+    if error:
+        return error
+    return jsonify({"ok": True, "exam": ex, **_paper_detail_payload(eid)})
+
+
+def _paper_detail_payload(eid):
+    """试卷详情（题目 + 实操题 + 满分），网页与桌面端共用。"""
+    questions = [{
+        "no": index,
+        "id": q.get("id"),
+        "qtype": q.get("qtype") or "",
+        "stem": q.get("stem") or "",
+        "options": q.get("options") or [],
+        "answer": q.get("answer") or "",
+        "score": float(q.get("score") or 0),
+    } for index, q in enumerate(db.get_exam_questions(eid), 1)]
+    tasks = [{
+        "no": index,
+        "id": t.get("id"),
+        "name": t.get("name") or "",
+        "etype": t.get("etype") or "",
+        "full": _checks_total(t.get("checks")),
+    } for index, t in enumerate(db.exam_tasks(eid), 1)]
+    return {
+        "questions": questions,
+        "tasks": tasks,
+        "theory_full": db.exam_theory_full(eid),
+        "practice_full": round(sum(t["full"] for t in tasks), 2),
+    }
 
 
 @app.route("/admin_api/exam/<int:eid>/stats")
@@ -4172,6 +4211,20 @@ def exam_edit(eid):
                            practice_types=_practice_types_of(ex),
                            checks_total=_checks_total,
                            rule_types=RULE_TYPES, checks_list=checks_list)
+
+
+@app.route("/exam/<int:eid>/detail")
+def exam_paper_detail(eid):
+    """考试详情：进行中、已结束也能只读查看这张卷子有哪些题。"""
+    ex = db.get_exam(eid)
+    if not ex:
+        return "考试不存在", 404
+    payload = _paper_detail_payload(eid)
+    for q in payload["questions"]:
+        q["stem_html"] = _q_img_html(q["stem"])
+        q["options_html"] = [_q_img_html(opt) for opt in q["options"]]
+    return render_template("exam_detail.html", exam=ex, qtype_cn=QTYPE_CN,
+                           status_cn=STATUS_CN, etype_cn=TYPE_NAME, **payload)
 
 
 def _paper_locked(ex):

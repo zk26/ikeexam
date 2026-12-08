@@ -135,7 +135,7 @@ class DragBoard(tk.Frame):
                 label = f"{i + 1}. {self.slots[i]}"
                 c.create_text((x0 + x0 + sw) / 2, y0 + sh / 2,
                               text=label, fill=GRAY,
-                              font=(FONT, 12, "bold"), width=sw - 24,
+                              font=(FONT, ui_theme.fs(12), "bold"), width=sw - 24,
                               justify="center", tags=("slot_label",))
                 # 箭头连到下一个节点
                 if i < len(self.slots) - 1:
@@ -160,7 +160,7 @@ class DragBoard(tk.Frame):
                 label = f"{i + 1}. {self.slots[i]}"
                 c.create_text(x0 + 10, y0 + 12, anchor="nw", width=sw - 20,
                               text=label, fill=GRAY,
-                              font=(FONT, 12, "bold"), tags=("slot_label",))
+                              font=(FONT, ui_theme.fs(12), "bold"), tags=("slot_label",))
             slots_h = pad + ((len(self.slots) + cols - 1) // cols) * (sh + gap)
 
         # ---- 备选区（下）----
@@ -201,11 +201,11 @@ class DragBoard(tk.Frame):
         if photo:
             c.create_image(x0 + 34, cy, image=photo, tags=("item", tag))
             c.create_text(x0 + 62, cy, anchor="w", text=f"{letter}. {label}",
-                          fill=INK, font=(FONT, 12), width=max(40, x1 - x0 - 70),
+                          fill=INK, font=(FONT, ui_theme.fs(12)), width=max(40, x1 - x0 - 70),
                           tags=("item", tag))
         else:
             c.create_text(cx, cy, text=f"{letter}. {label}", fill=INK,
-                          font=(FONT, 12), width=max(40, x1 - x0 - 16),
+                          font=(FONT, ui_theme.fs(12)), width=max(40, x1 - x0 - 16),
                           justify="center", tags=("item", tag))
             if img_name and self.image_getter:
                 self._request_image(letter, img_name)

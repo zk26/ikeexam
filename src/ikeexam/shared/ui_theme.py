@@ -69,8 +69,58 @@ def pick_family(root=None):
         return FONT_CANDIDATES[0] if sys.platform == "win32" else "DejaVu Sans"
 
 
+_FONT_SCALE = None
+
+
+def _compute_font_scale():
+    """字号放大系数：按屏幕可用高度取档，屏幕越宽裕字越大，封顶 1.32。"""
+    height = 1080
+    try:
+        root = tk._default_root
+        if root is not None:
+            height = root.winfo_screenheight()
+    except Exception:
+        pass
+    dpi = 1.0
+    if sys.platform == "win32":
+        try:
+            dpi = ctypes.windll.shcore.GetScaleFactorForDevice(0) / 100.0
+        except Exception:
+            dpi = 1.0
+    # 进程已做 DPI 感知时 winfo_screenheight 给的是物理像素，除回去才是布局真正能用的高度；
+    # 高 DPI 下的放大交给 apply_tk_scaling，这里不再叠加，否则字会大得撑破界面。
+    logical = height / dpi if dpi > 0 else height
+    if logical <= 800:
+        return 1.15
+    if logical <= 1000:
+        return 1.22
+    if logical <= 1300:
+        return 1.28
+    return 1.32
+
+
+def font_scale():
+    global _FONT_SCALE
+    if _FONT_SCALE is None:
+        _FONT_SCALE = _compute_font_scale()
+    return _FONT_SCALE
+
+
+def fs(size):
+    """把设计稿字号按屏幕自适应放大；大标题只放大一半，避免撑破布局。"""
+    try:
+        size = int(size)
+    except (TypeError, ValueError):
+        return size
+    scale = font_scale()
+    if size >= 18:
+        scale = 1 + (scale - 1) * 0.5
+    return max(8, int(round(size * scale)))
+
+
 def build_fonts(root=None, base_size=10):
     family = pick_family(root)
+    base_size = fs(base_size)
     return {
         "caption": (family, base_size - 1),
         "body": (family, base_size),
@@ -392,7 +442,8 @@ def apply_theme(root, mode="light", base_size=10):
     for tv in ("Treeview", "Data.Treeview"):
         style.configure(tv, background=tokens["surface"],
                         fieldbackground=tokens["surface"], foreground=tokens["text"],
-                        rowheight=36, bordercolor=tokens["border"], borderwidth=1,
+                        rowheight=int(round(36 * font_scale())),
+                        bordercolor=tokens["border"], borderwidth=1,
                         font=body, relief="solid")
         style.map(tv,
                   background=[("selected", tokens["primary"]),

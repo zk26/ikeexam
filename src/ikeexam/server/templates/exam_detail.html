@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}考试详情 — {{ exam.title }}{% endblock %}
+{% block body %}
+<style>
+  .q-card{border:2px solid var(--line);border-radius:var(--r-s);padding:14px 16px;
+          margin-bottom:12px;background:#fff;box-shadow:3px 3px 0 rgba(39,50,74,.12)}
+  .q-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+  .q-no{font-weight:700;color:var(--brand)}
+  .tag{border:1px solid var(--line);border-radius:999px;padding:1px 10px;font-size:.9rem}
+  .opt-row{padding:3px 0}
+  .ans{margin-top:8px;border:1px dashed var(--green);border-radius:var(--r-s);
+       padding:8px 12px;background:#f2fbf5}
+  table.paper{width:100%;border-collapse:collapse}
+  table.paper th,table.paper td{border-bottom:1px solid var(--line-2);padding:8px 10px;
+                                text-align:left;vertical-align:top}
+</style>
+
+<div class="page-head" style="display:flex;justify-content:space-between;
+     align-items:flex-end;flex-wrap:wrap;gap:12px">
+  <div>
+    <h1 style="margin-bottom:4px">考试详情 — {{ exam.title }}</h1>
+    <p class="muted" style="margin:0">
+      状态：{{ status_cn.get(exam.status, exam.status) }}
+      {% if exam.code %}· 考号 {{ exam.code }}{% endif %}
+      · 理论题 {{ questions|length }} 道，满分 {{ theory_full }}
+      · 实操题 {{ tasks|length }} 道，满分 {{ practice_full }}
+      · 只读查看，不影响正在进行的考试
+    </p>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <a class="btn ghost sm" href="/">返回控制台</a>
+  </div>
+</div>
+
+<div class="card">
+  <h2>理论题（{{ questions|length }}）</h2>
+  {% if questions %}
+    {% for q in questions %}
+    <div class="q-card">
+      <div class="q-head">
+        <span class="q-no">第 {{ q.no }} 题</span>
+        <span class="tag">{{ qtype_cn.get(q.qtype, q.qtype) }}</span>
+        <span class="tag">{{ q.score }} 分</span>
+      </div>
+      <div>{{ q.stem_html }}</div>
+      {% for opt in q.options_html %}
+      <div class="opt-row">{{ opt }}</div>
+      {% endfor %}
+      <div class="ans">答案：{{ q.answer }}</div>
+    </div>
+    {% endfor %}
+  {% else %}
+    <div class="empty">这场考试没有理论题。</div>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>实操题（{{ tasks|length }}）</h2>
+  {% if tasks %}
+  <table class="paper">
+    <thead><tr><th>题号</th><th>题目</th><th>类型</th><th>满分</th></tr></thead>
+    <tbody>
+      {% for t in tasks %}
+      <tr>
+        <td>{{ t.no }}</td>
+        <td>{{ t.name }}</td>
+        <td>{{ etype_cn.get(t.etype, t.etype or "—") }}</td>
+        <td>{{ t.full }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <div class="empty">这场考试没有实操题。</div>
+  {% endif %}
+</div>
+{% endblock %}

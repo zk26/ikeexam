@@ -90,7 +90,7 @@ class RuleEditor(ScrollableFrame):
         elif kind == "textarea":
             var = None
             tokens, family = _text_theme(frame)
-            widget = tk.Text(frame, height=3, wrap="word", font=(family, 9),
+            widget = tk.Text(frame, height=3, wrap="word", font=(family, ui_theme.fs(9)),
                              bg=tokens["surface"], fg=tokens["text"],
                              relief="solid", borderwidth=1, highlightthickness=0)
             widget.insert("1.0", "" if value is None else str(value))
@@ -490,7 +490,7 @@ class TypingConfigEditor(ScrollableFrame):
                         self.passage_maps[key] = passage_map
                         self.controls.append(combo)
                     widget = tk.Text(body, height=4, wrap="word",
-                                     font=("Microsoft YaHei", 9))
+                                     font=("Microsoft YaHei", ui_theme.fs(9)))
                     widget.grid(row=row_no + 1, column=col_no, columnspan=4,
                                 sticky="ew", pady=(2, 6))
                     var = None
@@ -609,7 +609,7 @@ class DrawingConfigEditor(ttk.Frame):
         ttk.Label(self, text="画题要求").grid(row=2, column=0, columnspan=2,
                                                sticky="w", pady=(8, 2))
         self.brief = tk.Text(self, width=36, height=5, wrap="word",
-                             font=(ui_theme.pick_family(self), 10),
+                             font=(ui_theme.pick_family(self), ui_theme.fs(10)),
                              bg=ui_theme.LIGHT["surface"], fg=ui_theme.LIGHT["text"],
                              relief="solid", borderwidth=1,
                              highlightthickness=1,

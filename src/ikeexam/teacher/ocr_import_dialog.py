@@ -106,7 +106,7 @@ class OcrImportDialog:
         left_frame = ttk.LabelFrame(main_pane, text="识别结果（可编辑）", padding=8)
         main_pane.add(left_frame, weight=3)
         
-        self.result_text = tk.Text(left_frame, wrap="word", font=(FONT, 10),
+        self.result_text = tk.Text(left_frame, wrap="word", font=(FONT, ui_theme.fs(10)),
                                    bg=CARD, fg=INK, relief="solid", bd=1,
                                    undo=True)
         scrollbar = ttk.Scrollbar(left_frame, command=self.result_text.yview)
@@ -118,7 +118,7 @@ class OcrImportDialog:
         right_frame = ttk.LabelFrame(main_pane, text="解析出的题目", padding=8)
         main_pane.add(right_frame, weight=2)
         
-        self.question_list = tk.Listbox(right_frame, font=(FONT, 10),
+        self.question_list = tk.Listbox(right_frame, font=(FONT, ui_theme.fs(10)),
                                         selectmode="extended",
                                         relief="solid", bd=1, bg=CARD, fg=INK)
         list_scroll = ttk.Scrollbar(right_frame,

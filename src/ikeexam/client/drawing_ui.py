@@ -17,7 +17,7 @@ import os
 import sys
 import time
 import tkinter as tk
-from tkinter import messagebox, simpledialog
+from tkinter import colorchooser, messagebox, simpledialog
 
 SRC_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if SRC_DIR not in sys.path:
@@ -464,19 +464,19 @@ class AutoSaveMixin:
     def _build_save_cluster(self, bar):
         """右上角操作区：「上一题 / 下一题 / 保存」+ 保存指示灯"""
         self.save_dot = tk.Label(bar, text="● 空白", bg=BG, fg=GRAY,
-                                 font=(FONT, 10), padx=2)
+                                 font=(FONT, ui_theme.fs(10)), padx=2)
         self.save_dot.pack(side="right", padx=(10, 2))
         tk.Button(bar, text="保存", command=self._save_now, bg=GREEN, fg="white",
-                  font=(FONT, 11, "bold"), padx=14, pady=3, relief="flat",
+                  font=(FONT, ui_theme.fs(11), "bold"), padx=14, pady=3, relief="flat",
                   cursor="hand2", activebackground="#166534"
                   ).pack(side="right", padx=(0, 6))
         if self.on_next:
             tk.Button(bar, text=self.next_label, command=self._next, bg=BLUE,
-                      fg="white", font=(FONT, 11, "bold"), padx=12, pady=3,
+                      fg="white", font=(FONT, ui_theme.fs(11), "bold"), padx=12, pady=3,
                       relief="flat", cursor="hand2", activebackground=BLUE_D
                       ).pack(side="right", padx=(0, 6))
         tk.Button(bar, text="◀ 上一题", command=self._prev, bg="white", fg=INK,
-                  font=(FONT, 11), padx=12, pady=3, relief="solid", bd=1,
+                  font=(FONT, ui_theme.fs(11)), padx=12, pady=3, relief="solid", bd=1,
                   cursor="hand2").pack(side="right", padx=(0, 6))
 
     def _prev(self):
@@ -570,6 +570,7 @@ class DrawingPanel(tk.Frame, AutoSaveMixin):
         self._init_autosave(on_save, on_prev, on_next, next_label)
         self.tool = "pen"
         self.color = PALETTE[0]
+        self.custom_color = ""
         self.width = 3
         self.pending_comp = None           # 元件模式：点了元件库还没落画布
         self.draft = None                  # 正在拖的预览对象
@@ -585,7 +586,7 @@ class DrawingPanel(tk.Frame, AutoSaveMixin):
         brief = (self.cfg.get("brief") or "").strip()
         if brief:
             tip = tk.Label(self, text="画题要求：" + brief, bg="#eff6ff",
-                           fg="#1d4ed8", font=(FONT, 12), justify="left",
+                           fg="#1d4ed8", font=(FONT, ui_theme.fs(12)), justify="left",
                            wraplength=1100, anchor="w")
             tip.pack(fill="x", padx=12, pady=(10, 2))
 
@@ -608,7 +609,7 @@ class DrawingPanel(tk.Frame, AutoSaveMixin):
         self.canvas.bind("<Control-y>", lambda e: self._redo())
         self.canvas.bind("<Control-Shift-Z>", lambda e: self._redo())
 
-        self.status = tk.Label(self, text="", bg=BG, fg=GRAY, font=(FONT, 11))
+        self.status = tk.Label(self, text="", bg=BG, fg=GRAY, font=(FONT, ui_theme.fs(11)))
         self.status.pack(fill="x", padx=14, pady=(2, 8))
         self._set_status("选画笔直接画；选元件后点画布放置；「选择/拖动」可以移动和删除"
                          "（Delete）；Ctrl+Z 撤销；改动会自动保存")
@@ -629,14 +630,14 @@ class DrawingPanel(tk.Frame, AutoSaveMixin):
         self.tool_btns = {}
         for key, label in TOOLS:
             b = tk.Button(tools, text=label, command=lambda k=key: self._set_tool(k),
-                          bg="white", fg=INK, font=(FONT, 10), padx=7, pady=3,
+                          bg="white", fg=INK, font=(FONT, ui_theme.fs(10)), padx=7, pady=3,
                           relief="solid", bd=1, cursor="hand2")
             b.pack(side="left", padx=2)
             self.tool_btns[key] = b
         styles = tk.Frame(left, bg=BG)
         styles.pack(fill="x", pady=(4, 0))
         tk.Label(styles, text="颜色", bg=BG, fg=GRAY,
-                 font=(FONT, 10)).pack(side="left", padx=(0, 4))
+                 font=(FONT, ui_theme.fs(10))).pack(side="left", padx=(0, 4))
         self.color_btns = []
         for c in PALETTE:
             b = tk.Button(styles, bg=c, width=2, command=lambda cc=c: self._set_color(cc),
@@ -644,16 +645,23 @@ class DrawingPanel(tk.Frame, AutoSaveMixin):
                           activebackground=c)
             b.pack(side="left", padx=1)
             self.color_btns.append((c, b))
+        self.custom_swatch = tk.Button(
+            styles, bg="white", width=2, relief="solid", bd=1, cursor="hand2",
+            command=self._pick_custom_color)
+        self.custom_swatch.pack(side="left", padx=(6, 1))
+        tk.Button(styles, text="自定义颜色", command=self._pick_custom_color,
+                  bg="white", fg=INK, font=(FONT, ui_theme.fs(10)), padx=6, pady=2,
+                  relief="solid", bd=1, cursor="hand2").pack(side="left", padx=1)
         tk.Label(styles, text="线宽", bg=BG, fg=GRAY,
-                 font=(FONT, 10)).pack(side="left", padx=(12, 4))
+                 font=(FONT, ui_theme.fs(10))).pack(side="left", padx=(12, 4))
         for w in (2, 3, 5):
             tk.Button(styles, text=str(w), command=lambda ww=w: self._set_width(ww),
-                      bg="white", font=(FONT, 10), width=2, relief="solid",
+                      bg="white", font=(FONT, ui_theme.fs(10)), width=2, relief="solid",
                       bd=1, cursor="hand2").pack(side="left", padx=1)
         actions = tk.Frame(toolbar, bg=BG)
         actions.pack(side="right", padx=(8, 0))
         tk.Button(actions, text="重做", command=self._redo, bg="white", fg=INK,
-                  font=(FONT, 10), padx=8, pady=3, relief="solid", bd=1,
+                  font=(FONT, ui_theme.fs(10)), padx=8, pady=3, relief="solid", bd=1,
                   cursor="hand2").pack(side="right", padx=(0, 4))
         self._build_save_cluster(actions)
 
@@ -663,17 +671,17 @@ class DrawingPanel(tk.Frame, AutoSaveMixin):
         panel.pack(side="left", fill="y", padx=(0, 8))
         panel.pack_propagate(False)
         tk.Label(panel, text="元件库", bg=CARD, fg=INK,
-                 font=(FONT, 12, "bold")).pack(pady=(10, 4))
+                 font=(FONT, ui_theme.fs(12), "bold")).pack(pady=(10, 4))
         self.comp_btns = []
         for cat, cat_name in CATS:
             tk.Label(panel, text=cat_name, bg=CARD, fg=GRAY,
-                     font=(FONT, 10)).pack(anchor="w", padx=10, pady=(8, 2))
+                     font=(FONT, ui_theme.fs(10))).pack(anchor="w", padx=10, pady=(8, 2))
             for key, d in COMPONENTS.items():
                 if d["cat"] != cat:
                     continue
                 b = tk.Button(panel, text=d["name"],
                               command=lambda k=key: self._pick_comp(k),
-                              bg="white", fg=INK, font=(FONT, 10), width=10,
+                              bg="white", fg=INK, font=(FONT, ui_theme.fs(10)), width=10,
                               relief="solid", bd=1, cursor="hand2")
                 b.pack(padx=10, pady=1)
                 self.comp_btns.append(b)
@@ -705,6 +713,18 @@ class DrawingPanel(tk.Frame, AutoSaveMixin):
         self.color = c
         for cc, b in self.color_btns:
             b.config(relief=("sunken" if cc == c else "solid"))
+        if getattr(self, "custom_swatch", None) is not None:
+            self.custom_swatch.config(
+                relief=("sunken" if c == self.custom_color else "solid"))
+
+    def _pick_custom_color(self):
+        chosen = colorchooser.askcolor(color=self.color, parent=self)[1]
+        if not chosen:
+            return
+        self.custom_color = chosen.lower()
+        self.custom_swatch.config(bg=self.custom_color,
+                                  activebackground=self.custom_color)
+        self._set_color(self.custom_color)
 
     def _set_width(self, w):
         self.width = w
