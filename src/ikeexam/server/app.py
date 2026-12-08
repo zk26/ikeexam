@@ -2643,7 +2643,13 @@ def api_poll():
     if ex:
         pid, msg = _participant_for_read(ex, host, _stu)
         if not pid:
-            return jsonify({"ok": False, "msg": msg}), 403
+            if ex["status"] != "stopped":
+                # 考试没结束就必须是本场考生（名单拦下的机器）
+                return jsonify({"ok": False, "msg": msg,
+                                "not_participant": True}), 403
+            # 已结束的考试：在等候室等下一场的机器没参加上一场，
+            # 这是正常状态。心跳照常回，别把它当断线刷红色横幅。
+            pid = 0
     _heartbeat_student(host, request.args.get("status") or None, progress)
     phase = _exam_phase(ex)
     cmds = db.fetch_commands(host, ex["id"] if ex else None, phase)
@@ -2651,11 +2657,11 @@ def api_poll():
         db.touch_participant(ex["id"], host, participant_id=pid)
 
     # 学生进度（轻量查询：COUNT + EXISTS，不查整份试卷、不拉全班答卷）
-    theory_n, theory_total, has_sub = _progress(ex, host, pid)
+    theory_n, theory_total, has_sub = _progress(ex, host, pid or None)
 
     # 老师的实操配置可能刚改过（比如刚装了一道操作题），
     # 这里一并下发，学生端就能立刻跟上，不用重连
-    tasks = _tasks_for(ex["id"], host, pid) if ex else []
+    tasks = _tasks_for(ex["id"], host, pid or None) if ex else []
     has_submitted = all(t["submitted"] for t in tasks) if tasks else has_sub
 
     return jsonify({

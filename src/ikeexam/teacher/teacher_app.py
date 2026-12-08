@@ -414,7 +414,10 @@ def make_tree(parent, columns, headings, widths, stretch=None, height=10,
     horizontal.grid(row=1, column=0, sticky="ew")
     for index, (column, title) in enumerate(zip(columns, headings)):
         tree.heading(column, text=title)
-        tree.column(column, width=widths[index], minwidth=35,
+        # 默认列宽随文字渲染密度放大：字号自适应后固定像素会把「理论已交」
+        # 这类文字裁掉半截，看起来像和相邻列串了
+        tree.column(column, width=int(round(widths[index] * ui_theme.text_px_scale())),
+                    minwidth=35,
                     anchor="w", stretch=(column == stretch))
     # hover 效果：鼠标经过时高亮行
     _hovered = [None]
@@ -456,6 +459,32 @@ def make_tree(parent, columns, headings, widths, stretch=None, height=10,
 
     tree.bind("<Motion>", _on_motion, add="+")
     tree.bind("<Leave>", _on_leave, add="+")
+
+    if selectmode == "extended":
+        # 按住左键拖拽连续多选：Treeview 原生只有 Ctrl/Shift 多选，
+        # 提示文案承诺了「拖拽多选」，这里补上真实行为
+        drag_anchor = [None]
+
+        def _drag_press(event):
+            drag_anchor[0] = tree.identify_row(event.y) or None
+
+        def _drag_motion(event):
+            row = tree.identify_row(event.y)
+            start = drag_anchor[0] or row
+            if not start or not row:
+                return
+            rows = tree.get_children()
+            try:
+                i1, i2 = rows.index(start), rows.index(row)
+            except ValueError:
+                return
+            if i1 > i2:
+                i1, i2 = i2, i1
+            tree.selection_set(rows[i1:i2 + 1])
+            tree.focus(row)
+
+        tree.bind("<Button-1>", _drag_press, add="+")
+        tree.bind("<B1-Motion>", _drag_motion, add="+")
 
     def fit_heading(event):
         if tree.identify_row(event.y):
@@ -3195,6 +3224,8 @@ class QuestionBank(PageBase):
         bar = ttk.Frame(self)
         bar.grid(row=0, column=0, sticky="ew", pady=(2, 5))
         self.filter_var = tk.StringVar()
+        # 两个输入框长得一样分不清：各加一个说明标签（搜索 / 分类）
+        ttk.Label(bar, text="搜索", style="Muted.TLabel").pack(side="left", padx=(0, 4))
         ttk.Entry(bar, textvariable=self.filter_var, width=24).pack(side="left")
         self.type_var = tk.StringVar(value="全部题型")
         ttk.Combobox(bar, textvariable=self.type_var, width=10,
@@ -3202,6 +3233,7 @@ class QuestionBank(PageBase):
                          label for _key, label in QTYPES)).pack(
                              side="left", padx=5)
         self.category_var = tk.StringVar()
+        ttk.Label(bar, text="分类", style="Muted.TLabel").pack(side="left", padx=(10, 4))
         ttk.Entry(bar, textvariable=self.category_var, width=15).pack(side="left")
         self.filter_var.trace_add("write", self._schedule_render)
         self.type_var.trace_add("write", self._schedule_render)
@@ -3735,6 +3767,7 @@ class PracticeBank(PageBase):
         bar = ttk.Frame(self)
         bar.grid(row=0, column=0, sticky="ew", pady=(2, 5))
         self.filter_var = tk.StringVar()
+        ttk.Label(bar, text="搜索", style="Muted.TLabel").pack(side="left", padx=(0, 4))
         ttk.Entry(bar, textvariable=self.filter_var, width=22).pack(side="left")
         self.type_var = tk.StringVar(value="全部类型")
         ttk.Combobox(bar, textvariable=self.type_var, width=10,
@@ -3742,6 +3775,7 @@ class PracticeBank(PageBase):
                                                "PowerPoint")).pack(
                            side="left", padx=5)
         self.level_var = tk.StringVar()
+        ttk.Label(bar, text="难度", style="Muted.TLabel").pack(side="left", padx=(10, 4))
         ttk.Entry(bar, textvariable=self.level_var, width=12).pack(side="left")
         self.filter_var.trace_add("write", lambda *args: self._render())
         self.type_var.trace_add("write", lambda *args: self._render())
@@ -4099,7 +4133,7 @@ class StudentManager(PageBase):
                    "status", "progress", "exam", "token", "seen"),
             ("在线", "机器标识", "姓名", "座位", "IP", "状态",
              "当前进度", "考试ID", "登录状态", "最后在线"),
-            (44, 135, 65, 48, 95, 62, 190, 52, 65, 100),
+            (44, 150, 72, 48, 120, 84, 190, 56, 72, 100),
             stretch="progress", height=13)
         holder.grid(row=2, column=0, sticky="nsew")
         ttk.Label(self, text="清除后学生需重新登录。", style="Muted.TLabel",

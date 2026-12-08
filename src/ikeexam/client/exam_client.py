@@ -1455,7 +1455,19 @@ class ExamClient:
                             except Exception:
                                 pass
                         return
-                    raise RuntimeError(r.get("msg") or "服务端返回失败")
+                    msg = r.get("msg") or "服务端返回失败"
+                    # 「本机未参加本场考试」是业务状态不是断线：上一场考完了，
+                    # 这台机器在等候室等下一场。照常心跳等待，不刷红色横幅。
+                    # （not_participant 是新服务端的标记；字面匹配兜底旧服务端）
+                    if r.get("not_participant") or "未参加本场考试" in msg:
+                        self.conn["fails"] = 0
+                        if not self.conn["online"]:
+                            self._set_online(True, "已连接服务器")
+                        self.conn["last_ok"] = time.time()
+                        if self._stop.wait(interval):
+                            return
+                        continue
+                    raise RuntimeError(msg)
 
                 # ---- 成功 ----
                 if not self.conn["online"]:

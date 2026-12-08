@@ -106,6 +106,20 @@ def font_scale():
     return _FONT_SCALE
 
 
+def text_px_scale():
+    """像素尺寸（列宽等）该跟着文字放大多少倍：
+    字号系数 × Tk 实际渲染密度（px/pt）相对基准 96dpi 的比值。"""
+    s = font_scale()
+    try:
+        root = tk._default_root
+        if root is not None:
+            pts = float(root.tk.call("tk", "scaling"))
+            s *= max(1.0, pts / 1.333)
+    except Exception:
+        pass
+    return s
+
+
 def fs(size):
     """把设计稿字号按屏幕自适应放大；大标题只放大一半，避免撑破布局。"""
     try:

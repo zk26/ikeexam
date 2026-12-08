@@ -2630,15 +2630,33 @@ class App:
         self.card_idx = [i for i, q in enumerate(self.sheet.questions)
                          if q["qtype"] in types]
         self.card_btns = []
-        cols = 5
         for n, gi in enumerate(self.card_idx):
             # pady=4：把点按区域撑到约 38×30px，原来太扁容易点错题号
             btn = tk.Button(self.sheet_frame, text=str(n + 1), width=3,
                             relief="flat", font=(FONT, ui_theme.fs(10)),
                             pady=4, cursor="hand2",
                             command=lambda x=gi: self.goto_q(x))
-            btn.grid(row=n // cols, column=n % cols, padx=3, pady=3)
             self.card_btns.append(btn)
+        # 列数不写死：字号放大后固定 5 列会把最后一列挤到卡片外被裁掉
+        self._card_cols = 0
+        self._reflow_card()
+        self.sheet_frame.bind("<Configure>", self._reflow_card)
+
+    def _reflow_card(self, event=None):
+        """按答题卡实际宽度重排列数，保证每个题号都完整可见。"""
+        frame = getattr(self, "sheet_frame", None)
+        if frame is None or not self.card_btns:
+            return
+        w = frame.winfo_width()
+        if w <= 1:
+            return                      # 还没布局完，等 Configure 再算
+        need = self.card_btns[0].winfo_reqwidth() + 6     # padx=3 两侧
+        cols = max(1, int((w - 2) // max(1, need)))
+        if cols == getattr(self, "_card_cols", 0):
+            return
+        self._card_cols = cols
+        for n, btn in enumerate(self.card_btns):
+            btn.grid(row=n // cols, column=n % cols, padx=3, pady=3)
 
     def refresh_card(self):
         """只更新颜色（原来每答一题销毁重建全部按钮）"""
