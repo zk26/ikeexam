@@ -1,45 +1,71 @@
+<div align="center">
+
+<img src="docs/logo.png" width="130" alt="iKeExam logo">
+
 # iKeExam 考试中心
 
-一个给机房用的完整考试系统：**先在线答理论题，再自动拉起 WPS 做实操题，交卷后自动评分出成绩。**
+**机房考试一体化系统 · 理论答题 → WPS 实操 → 自动评分**
 
-- 作者：**大茂小可 · 小可**
-- 网站：https://www.ikee002.top/
-- 仓库：https://github.com/zk26/ikeexam
-- License：[MIT](./LICENSE)
+![release](https://img.shields.io/github/v/release/zk26/ikeexam?label=release&color=blue&style=flat-square)
+![license](https://img.shields.io/badge/license-MIT-green?style=flat-square)
+![python](https://img.shields.io/badge/Python-3.8+-3776AB?style=flat-square)
+![platform](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20%C2%B7%20Linux-1F6FEB?style=flat-square)
+![tampermonkey](https://img.shields.io/badge/%E9%83%A8%E7%BD%B2-%E5%B1%80%E5%9F%9F%E7%BD%91%E7%A6%BB%E7%BA%BF%E5%8F%AF%E7%94%A8-EA580C?style=flat-square)
 
-<p align="center">
-  <img src="docs/sponsor-qr.png" width="220" alt="赞助作者二维码">
-  <br>
-  <sub>赞助一下作者 · 大茂小可</sub>
-</p>
+[下载安装包](https://github.com/zk26/ikeexam/releases/latest) · [使用说明](./使用说明.md) · [问题反馈](https://github.com/zk26/ikeexam/issues)
 
-## 许可与赞助声明
+</div>
 
-本项目按 [MIT 协议](./LICENSE) 开源：**可自由使用、修改、分发和商用，没有付费墙、激活码或功能限制**，全部功能对所有用户开放。
+---
 
-仓库、文档和软件「关于」界面里的赞助二维码，是作者个人的**自愿赞赏渠道**，请注意：
-
-- 扫码赞赏**完全自愿**，不购买任何功能、授权或服务，也不影响软件的任何使用；
-- 赞赏**不构成**技术支持、定制开发、售后承诺或商业背书，作者与赞赏者之间不产生任何合同关系；
-- 赞助二维码**不属于软件的一部分**，MIT 协议下的权利与义务不因是否赞赏而改变；
-- 软件按「现状」提供，作者不承担任何担保与赔偿责任，详见 [LICENSE](./LICENSE)。
+一个给机房用的完整考试系统：**先在线答理论题，再自动拉起 WPS 做实操题，交卷后自动评分出成绩。** 学生机无需装环境，UDP 广播自动发现服务器；老师端有网页控制台和 Windows 桌面软件两种形态。
 
 ## 功能特性
 
-- **桌面老师端**：Windows Tkinter 完整考务控制台，支持考试创建编辑、组卷、名单素材、启停切阶段、成绩导出、题库和学生机管理
-- **理论题**：单选 / 多选 / 判断 / 填空 / 程序填空（真跑代码判题）/ 拖拽题 / 打字题 / 画图题（小学模块）
-- **实操题**：Word / Excel / PPT 三件套，自动下发素材、自动拉起 WPS、一键回收答卷
-- **自动评分**：理论题即时判分；实操题按评分规则解析 docx/xlsx/pptx 自动打分
-- **考试控制**：开始 / 暂停 / 切换阶段 / 结束，学生端心跳同步、断线自动重连
-- **防作弊**：定时查杀违禁进程、锁屏加固（可选严格模式）
-- **成绩导出**：CSV / Excel 明细（脱敏，不含机器标识和 IP）、按班级打包答卷、单个/多个学生 PDF 作答原卷（含画图与拼豆）、抄袭检测
-- **自动发现**：学生端 UDP 广播自动找到服务器，无需写死 IP
-- **可视化配置**：评分规则、打字练习、画板题和拖拽槽位均通过表单配置，无需编写 JSON
-- **评讲与图表**：网页端和老师桌面端均支持逐题评讲、正确率分析、分数段、排名和实操评分点图表
+| 功能 | 说明 |
+|:---|:---|
+| 🖥 **桌面老师端** | Windows 完整考务控制台：考试创建编辑、组卷、名单素材、启停切阶段、成绩导出、题库和学生机管理 |
+| 📝 **理论题** | 单选 / 多选 / 判断 / 填空 / 程序填空（真跑代码判题）/ 拖拽题 / 打字题 / 画图题（小学模块） |
+| 📂 **实操题** | Word / Excel / PPT 三件套，自动下发素材、自动拉起 WPS、一键回收答卷 |
+| ✅ **自动评分** | 理论题即时判分；实操题按评分规则解析 docx/xlsx/pptx 自动打分 |
+| 🎛 **考试控制** | 开始 / 暂停 / 切换阶段 / 结束，学生端心跳同步、断线自动重连 |
+| 🛡 **防作弊** | 定时查杀违禁进程、锁屏加固（可选严格模式） |
+| 📊 **成绩导出** | CSV / Excel 明细（脱敏）、按班级打包答卷、单个/多个学生 PDF 作答原卷（含画图与拼豆）、抄袭检测 |
+| 📡 **自动发现** | 学生端 UDP 广播自动找到服务器，无需写死 IP |
+| 🧾 **可视化配置** | 评分规则、打字练习、画板题和拖拽槽位均通过表单配置，无需编写 JSON |
+| 📈 **评讲与图表** | 网页端和桌面端均支持逐题评讲、正确率分析、分数段、排名和实操评分点图表 |
 
-## 视觉与交互
+## 下载安装
 
-三端统一采用 iKeExam Campus 自有视觉层：奶油色点阵画布、深青绿导航、粉彩卡片、硬边阴影与几何装饰。页面在 Memphis 风格基础上加入轻量渐变、品牌色焦点和统一状态反馈，不使用模糊阴影，并保留清晰的键盘焦点与响应式布局。
+到 [**Releases**](https://github.com/zk26/ikeexam/releases/latest) 下载对应的安装程序，双击安装即可：
+
+| 安装包 | 用在哪 | 说明 |
+|:---|:---|:---|
+| `iKeExam考试中心`（ikeexam-setup.exe） | 学生机 | 内置 Python 运行时，装完自动出现「考生登录」 |
+| `iKeExam`（ikeexam-teacher-setup.exe） | 老师/服务器电脑 | 含桌面老师端 + 本机服务；也可只跑源码 |
+
+> 学生端和老师端装在同一台电脑也没问题，两者目录、配置互相独立。
+
+## 快速开始（源码运行）
+
+```bash
+# 1. 安装依赖
+pip install flask openpyxl python-docx python-pptx pyyaml psutil pillow reportlab
+
+# 2. 启动服务端（Linux 部署；老师用浏览器访问网页后台）
+python src/ikeexam/server/app.py
+# 打开 http://127.0.0.1:9000 进入后台（首次运行会提示设置初始密码）
+
+# 3. 学生端
+python src/ikeexam/client/exam_client.py
+
+# 4. 老师端桌面软件（Windows，可选：不装就继续用网页后台）
+python src/ikeexam/teacher/teacher_app.py
+```
+
+> 三个角色都有现成的安装程序，见 [`installer/README.md`](./installer/README.md)。
+> 安装包默认创建桌面快捷方式；卸载入口位于开始菜单，卸载时可选择保留或删除本地全部内容。
+> 详细部署与使用见 [`使用说明.md`](./使用说明.md)。
 
 ## 运行截图
 
@@ -78,27 +104,6 @@
    · Linux：浏览器网页        考试客户端              （同一程序）
    · Windows：桌面软件 exe
 ```
-
-## 快速开始
-
-```bash
-# 1. 安装依赖
-pip install flask openpyxl python-docx python-pptx pyyaml psutil pillow reportlab
-
-# 2. 启动服务端（Linux 部署；老师用浏览器访问网页后台）
-python src/ikeexam/server/app.py
-# 打开 http://127.0.0.1:9000 进入后台（首次运行会提示设置初始密码）
-
-# 3. 学生端
-python src/ikeexam/client/exam_client.py
-
-# 4. 老师端桌面软件（Windows，可选：不装就继续用网页后台）
-python src/ikeexam/teacher/teacher_app.py
-```
-
-> 三个角色都有现成的安装程序（学生端 exe、老师端桌面 exe），见 [`installer/README.md`](./installer/README.md)。
-> 安装包默认创建桌面快捷方式；卸载入口位于开始菜单，卸载时可选择保留或删除本地全部内容。
-> 详细部署与使用见 [`使用说明.md`](./使用说明.md)。
 
 ## 目录结构
 
@@ -180,3 +185,20 @@ python src/ikeexam/server/coderun.py # 单个判题 demo
 ## License
 
 [MIT](./LICENSE) © 小可
+
+<p align="center">
+  <img src="docs/sponsor-qr.png" width="220" alt="赞助作者二维码">
+  <br>
+  <sub>赞助一下作者 · 大茂小可</sub>
+</p>
+
+## 许可与赞助声明
+
+本项目按 [MIT 协议](./LICENSE) 开源：**可自由使用、修改、分发和商用，没有付费墙、激活码或功能限制**，全部功能对所有用户开放。
+
+仓库、文档和软件「关于」界面里的赞助二维码，是作者个人的**自愿赞赏渠道**，请注意：
+
+- 扫码赞赏**完全自愿**，不购买任何功能、授权或服务，也不影响软件的任何使用；
+- 赞赏**不构成**技术支持、定制开发、售后承诺或商业背书，作者与赞赏者之间不产生任何合同关系；
+- 赞助二维码**不属于软件的一部分**，MIT 协议下的权利与义务不因是否赞赏而改变；
+- 软件按「现状」提供，作者不承担任何担保与赔偿责任，详见 [LICENSE](./LICENSE)。
