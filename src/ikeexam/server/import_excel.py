@@ -44,7 +44,7 @@ LANG_ALIAS = {
 }
 
 HEADERS = ["题型", "题目", "选项A", "选项B", "选项C", "选项D", "答案", "分值", "标签",
-           "语言", "代码", "运行输入"]
+           "语言", "代码", "运行输入", "考试标签"]
 
 HEAD_DESC = [
     "单选/多选/判断/填空",
@@ -55,7 +55,11 @@ HEAD_DESC = [
     "选项D内容",
     "单选填A/B/C/D；多选填ABC；判断填正确或错误；填空填答案，多个用|分隔",
     "数字，默认2",
-    "选填，便于抽题",
+    "选填，便于抽题（原分类字段）",
+    "程序填空用：python / cpp",
+    "程序填空的代码模板，用 ____ 标空",
+    "程序填空的运行输入，可留空",
+    "老师自定义考试标签，多个用逗号分隔",
 ]
 
 
@@ -86,7 +90,8 @@ def make_template(out_path):
 
     # 示例
     samples = [
-        ["单选", "WPS文字的进程名是？", "wps.exe", "et.exe", "wpp.exe", "wpspdf.exe", "A", 2, "基础"],
+        ["单选", "WPS文字的进程名是？", "wps.exe", "et.exe", "wpp.exe", "wpspdf.exe", "A", 2, "基础",
+         "", "", "", "月考"],
         ["多选", "WPS三件套包含哪些组件？", "文字", "表格", "演示", "PDF", "ABC", 4, "基础"],
         ["判断", "WPS表格的进程名是et.exe", "", "", "", "", "正确", 2, "基础"],
         ["填空", "1GB等于多少MB？", "", "", "", "", "1024", 2, "基础"],
@@ -96,7 +101,7 @@ def make_template(out_path):
         for i, v in enumerate(row, 1):
             ws.cell(row=r, column=i, value=v)
 
-    for col, w in zip("ABCDEFGHI", (10, 40, 22, 22, 22, 22, 16, 8, 12)):
+    for col, w in zip("ABCDEFGHIJKLM", (10, 40, 22, 22, 22, 22, 16, 8, 12, 9, 46, 12, 24)):
         ws.column_dimensions[col].width = w
 
     wb.save(out_path)
@@ -170,6 +175,8 @@ def parse_excel(path):
                 skipped.append((r, f"分值「{raw_score}」解析失败，已用默认 2.0"))
 
             category = str(value(vals, answer_idx + 2) or "").strip()
+            tags_idx = header_names.index("考试标签") if "考试标签" in header_names else -1
+            tags = db.normalize_question_tags(value(vals, tags_idx) if tags_idx >= 0 else "")
 
             # 判断题没选项，补默认
             if qtype == "judge" and not opts:
@@ -204,6 +211,7 @@ def parse_excel(path):
             items.append({
                 "qtype": qtype, "stem": stem, "options": pretty,
                 "answer": answer, "score": score, "category": category,
+                "tags": tags,
                 "language": language, "code": code, "stdin_data": stdin_data,
             })
     finally:

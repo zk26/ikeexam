@@ -1153,6 +1153,7 @@ def _question_payload(data, current=None):
         "qtype": qtype, "stem": stem, "options": opts, "answer": answer,
         "score": score, "category": _question_field(d.get("category", old.get("category", "")), "分类"),
         "subject": _question_field(d.get("subject", old.get("subject", "")), "学科"),
+        "tags": db.normalize_question_tags(d.get("tags", old.get("tags"))),
         "difficulty": _question_field(d.get("difficulty", old.get("difficulty", "")), "难度"),
         "source": _question_field(d.get("source", old.get("source", "")), "来源"),
         "language": _question_field(d.get("language", old.get("language", "python")) or "python", "语言")
@@ -1870,7 +1871,8 @@ def admin_api_questions():
         return jsonify({"ok": True, "questions": db.list_questions(
             keyword=request.args.get("kw") or None,
             qtype=request.args.get("qtype") or None,
-            category=request.args.get("category") or None)})
+            category=request.args.get("category") or None,
+            tag=request.args.get("tag") or None)})
     try:
         qid = db.add_question(_question_payload(request.get_json(silent=True) or {}))
     except ValueError as e:
@@ -4161,6 +4163,7 @@ def exam_edit(eid):
                            roster_text=db.roster_text_of(eid),
                            roster=db.roster_of(eid),
                            cats_by_type=_cats_by_type(allq),
+                           tags_by_type=_tags_by_type(allq),
                            pinyin_text=pinyin_override_text(),
                            typing_passages=_load_typing_passages(),
                            typing_passages_en=_load_typing_passages(
@@ -4347,6 +4350,14 @@ def _cats_by_type(allq):
     return {k: sorted(v) for k, v in out.items()}
 
 
+def _tags_by_type(questions):
+    out = {}
+    for question in questions or []:
+        out.setdefault(question.get("qtype"), set()).update(question.get("tags") or [])
+    return {key: sorted(values, key=lambda value: value.casefold())
+            for key, values in out.items()}
+
+
 @app.route("/exam/<int:eid>/random", methods=["POST"])
 def exam_random(eid):
     """随机抽题：先保存页面上的待保存勾选，再立即加入随机题。"""
@@ -4357,6 +4368,7 @@ def exam_random(eid):
     if _paper_locked(ex):
         return redirect(url_for("exam_edit", eid=eid, tab="basic"))
     cat = request.form.get("category", "")
+    tag = request.form.get("tag", "").strip()
     qtype = request.form.get("qtype", "")
     tab = request.form.get("tab", qtype)
     if qtype in THEORY_TYPES:
@@ -4377,11 +4389,11 @@ def exam_random(eid):
         n = 5
     n = max(1, min(n, 200))
     before = set(db.exam_question_ids(eid))
-    picked = db.random_pick(eid, cat, n, qtype=qtype)
+    picked = db.random_pick(eid, cat, n, qtype=qtype, tag=tag)
     added = [qid for qid in picked if qid not in before]
     db.invalidate()
     if added:
-        scope = " / ".join(x for x in (cat, QTYPE_CN.get(qtype, qtype)) if x)
+        scope = " / ".join(x for x in (cat, tag, QTYPE_CN.get(qtype, qtype)) if x)
         flash(f"已随机抽取 {len(added)} 题" + (f"（{scope}）" if scope else ""))
     elif picked:
         flash("没有新增题目（随机抽中的题已在试卷中）", "err")
@@ -4747,14 +4759,16 @@ def questions():
     qtype = request.args.get("qtype", "")
     diff = request.args.get("difficulty", "")
     src = request.args.get("source", "")
+    tag = request.args.get("tag", "")
     qs = db.list_questions(category=cat or None, keyword=kw or None,
-                           qtype=qtype or None,
+                           qtype=qtype or None, tag=tag or None,
                            difficulty=diff or None, source=src or None)
     return render_template("questions.html", questions=qs,
                            categories=db.list_categories(),
                            cat=cat, kw=kw, qtype_cn=QTYPE_CN,
                            current_cat=cat, current_type=qtype,
-                           current_diff=diff, current_source=src,
+                           current_diff=diff, current_source=src, current_tag=tag,
+                           tags=db.list_question_tags(),
                            difficulties=db.DIFFICULTIES,
                            sources=db.list_field_values("source"),
                            difficulty_counts=db.question_meta_counts(),
@@ -4821,6 +4835,7 @@ def _parse_question_form():
     # 题库分类：难度（基础/进阶/挑战）+ 来源（自创题 / 2024年雅安会考 …）
     difficulty = (request.form.get("difficulty") or "").strip()
     source = (request.form.get("source") or "").strip()
+    tags = db.normalize_question_tags(request.form.get("tags"))
 
     errs = []
     if not stem:
@@ -4914,6 +4929,8 @@ def _parse_question_form():
         "answer": answer,
         "score": score,
         "category": category,
+        "subject": (request.form.get("subject") or "").strip(),
+        "tags": tags,
         "difficulty": difficulty,
         "source": source,
         "language": lang if qtype == "code" else "",
@@ -4936,7 +4953,8 @@ def _back_to_questions(qid=None):
     （以前一律跳回"全部"，改一道程序填空就被踢出当前分类，很烦）
     """
     args = {}
-    for key, form_key in (("cat", "ret_cat"), ("qtype", "ret_qtype")):
+    for key, form_key in (("cat", "ret_cat"), ("qtype", "ret_qtype"),
+                          ("tag", "ret_tag")):
         v = (request.form.get(form_key) or "").strip()
         if v:
             args[key] = v
@@ -5101,33 +5119,37 @@ def active_stats_json():
     return jsonify(_stats_payload(ex["id"]))
 
 
+def _select_report_rows(eid, refs=None):
+    """按 participant_id + 机器标识挑出成绩行；refs 为空表示整场。"""
+    all_rows = db.full_report(eid)
+    if not refs:
+        return all_rows
+    if not isinstance(refs, list) or len(refs) > 200:
+        raise ValueError("一次最多导出 200 名学生")
+    available = {(int(row.get("participant_id") or 0), row.get("hostname") or ""): row
+                 for row in all_rows}
+    selected, seen = [], set()
+    for ref in refs:
+        if not isinstance(ref, dict):
+            raise ValueError("学生选择格式不正确")
+        try:
+            key = (int(ref.get("participant_id") or 0),
+                   str(ref.get("hostname") or ""))
+        except (TypeError, ValueError):
+            raise ValueError("学生选择格式不正确")
+        if key in available and key not in seen:
+            selected.append(available[key])
+            seen.add(key)
+    if not selected:
+        raise ValueError("未找到选中的学生记录")
+    return selected
+
+
 def _answer_pdf_response(eid, refs=None):
     ex = db.get_exam(eid)
     if not ex:
         return None
-    all_rows = db.full_report(eid)
-    available = {(int(row.get("participant_id") or 0), row.get("hostname") or ""): row
-                 for row in all_rows}
-    if refs:
-        if not isinstance(refs, list) or len(refs) > 200:
-            raise ValueError("一次最多导出 200 名学生的作答原卷")
-        selected, seen = [], set()
-        for ref in refs:
-            if not isinstance(ref, dict):
-                raise ValueError("学生选择格式不正确")
-            try:
-                key = (int(ref.get("participant_id") or 0),
-                       str(ref.get("hostname") or ""))
-            except (TypeError, ValueError):
-                raise ValueError("学生选择格式不正确")
-            if key in available and key not in seen:
-                selected.append(available[key])
-                seen.add(key)
-        if not selected:
-            raise ValueError("未找到选中的学生记录")
-        rows = selected
-    else:
-        rows = all_rows
+    rows = _select_report_rows(eid, refs)
     if not rows:
         raise ValueError("本场还没有学生作答记录")
 
@@ -5201,12 +5223,119 @@ def admin_api_exam_answers_pdf(eid):
     return response
 
 
+def _selected_scores_csv_response(eid, refs=None):
+    """所选学生的成绩单（不含机器标识和 IP，与整场导出口径一致）。"""
+    ex = db.get_exam(eid)
+    if not ex:
+        return None
+    rows = _select_report_rows(eid, refs)
+    if not rows:
+        raise ValueError("本场还没有学生成绩记录")
+    try:
+        from .plagiarism import csv_safe_value
+    except ImportError:
+        import plagiarism as _plagiarism
+        csv_safe_value = _plagiarism.csv_safe_value
+    practice_full = db.practice_full_of(eid)
+    full_total = (db.exam_theory_full(eid) or 0) + (practice_full or 0)
+    text = io.StringIO(newline="")
+    writer = csv.writer(text)
+    writer.writerow(["座位号", "姓名", "理论题", "理论满分", "实操题", "实操满分",
+                     "总分", "满分", "得分率", "已交卷"])
+    for row in rows:
+        total = row.get("total") or 0
+        writer.writerow([csv_safe_value(value) for value in [
+            row.get("seat", ""), row.get("name", ""),
+            row.get("theory"), row.get("theory_full"),
+            row.get("practice") if row.get("practice") is not None else "",
+            row.get("practice_full") if row.get("practice_full") else practice_full,
+            total, full_total,
+            f"{round(total / full_total * 100, 1)}%" if full_total else "",
+            "是" if row.get("submitted") else "否"]])
+    buf = io.BytesIO(text.getvalue().encode("utf-8-sig"))
+    buf.seek(0)
+    safe = _safe_name(ex.get("title"), "考试")
+    return send_file(buf, as_attachment=True, download_name=f"成绩单_{safe}.csv",
+                     mimetype="text/csv; charset=utf-8")
+
+
+@app.route("/admin_api/exam/<int:eid>/selected/csv", methods=["POST"])
+def admin_api_exam_selected_csv(eid):
+    if not _admin_ok():
+        return _admin_fail("未登录", 401)
+    ex, error = _admin_exam_or_404(eid)
+    if error:
+        return error
+    try:
+        response = _selected_scores_csv_response(
+            eid, (request.get_json(silent=True) or {}).get("students"))
+    except ValueError as exc:
+        return _admin_fail(str(exc))
+    if response is None:
+        return _admin_fail("考试不存在", 404)
+    return response
+
+
+@app.route("/admin_api/exam/<int:eid>/student/detail")
+def admin_api_exam_student_detail(eid):
+    """老师端「查看该生成绩详情」：理论逐题 + 实操逐份。"""
+    if not _admin_ok():
+        return _admin_fail("未登录", 401)
+    ex, error = _admin_exam_or_404(eid)
+    if error:
+        return error
+    host = (request.args.get("host") or "").strip()
+    pid = request.args.get("participant_id", type=int) or 0
+    if not host:
+        return _admin_fail("缺少机器标识")
+    row = next((item for item in db.full_report(eid)
+                if item.get("hostname") == host
+                and int(item.get("participant_id") or 0) == pid), None)
+    if not row:
+        return _admin_fail("未找到该学生记录", 404)
+    answers = db.theory_answers_of(eid, host, pid)
+    theory = []
+    for index, question in enumerate(db.get_exam_questions(eid), 1):
+        student = answers.get(question["id"])
+        answered = student is not None and str(student).strip() != ""
+        correct, got = db.judge(question, student) if answered else (0, 0)
+        theory.append({"no": index,
+                       "type": QTYPE_CN.get(question["qtype"], question["qtype"]),
+                       "stem": question["stem"], "answer": student or "",
+                       "std": question["answer"], "correct": bool(correct),
+                       "got": got, "full": question["score"], "answered": answered})
+    tasks = {task["id"]: task for task in db.exam_tasks(eid)}
+    practice = [{
+        "task_name": (tasks.get(sub.get("task_id") or 0) or {}).get("name") or "实操题",
+        "filename": sub.get("filename") or "",
+        "score": sub.get("score"), "full": sub.get("full"),
+    } for sub in db.list_submissions(eid)
+        if sub["hostname"] == host and int(sub.get("participant_id") or 0) == pid]
+    full_total = (db.exam_theory_full(eid) or 0) + (db.practice_full_of(eid) or 0)
+    return jsonify({"ok": True, "student": row, "full_total": full_total,
+                    "theory": theory, "practice": practice})
+
+
 @app.route("/scores/<int:eid>/answers/pdf", methods=["POST"])
 def scores_answers_pdf(eid):
     raw = request.form.get("students") or ""
     try:
         refs = json.loads(raw) if raw else None
         response = _answer_pdf_response(eid, refs)
+    except (TypeError, ValueError, json.JSONDecodeError) as exc:
+        flash(str(exc), "err")
+        return redirect(url_for("scores", eid=eid))
+    if response is None:
+        return "考试不存在", 404
+    return response
+
+
+@app.route("/scores/<int:eid>/selected/csv", methods=["POST"])
+def scores_selected_csv(eid):
+    raw = request.form.get("students") or ""
+    try:
+        refs = json.loads(raw) if raw else None
+        response = _selected_scores_csv_response(eid, refs)
     except (TypeError, ValueError, json.JSONDecodeError) as exc:
         flash(str(exc), "err")
         return redirect(url_for("scores", eid=eid))
@@ -6349,6 +6478,8 @@ def questions_export():
             "qtype": q["qtype"], "stem": q["stem"],
             "options": q["options"], "answer": q["answer"],
             "score": q["score"], "category": q["category"],
+            "subject": q.get("subject", ""), "tags": q.get("tags", []),
+            "difficulty": q.get("difficulty", ""), "source": q.get("source", ""),
             "language": q.get("language", ""),
             "code": q.get("code", ""),
             "stdin_data": q.get("stdin_data", ""),
@@ -6382,7 +6513,7 @@ def questions_export():
             vals.append(opts[i] if i < len(opts) else "")
         vals += [q["answer"], q["score"], q["category"] or "",
                  q.get("language") or "", q.get("code") or "",
-                 q.get("stdin_data") or ""]
+                 q.get("stdin_data") or "", "、".join(q.get("tags") or [])]
         for i, v in enumerate(vals, 1):
             cell = ws.cell(row=r, column=i, value=v)
             # 防止 == 这类答案被 Excel 当公式
@@ -6392,8 +6523,8 @@ def questions_export():
                 cell.font = Font(name="Consolas", size=10)
                 cell.alignment = Alignment(wrap_text=True, vertical="top")
 
-    for col, w in zip("ABCDEFGHIJKL",
-                      (8, 44, 20, 20, 20, 20, 24, 7, 12, 9, 46, 12)):
+    for col, w in zip("ABCDEFGHIJKLM",
+                      (8, 44, 20, 20, 20, 20, 24, 7, 12, 9, 46, 12, 24)):
         ws.column_dimensions[col].width = w
 
     buf = io.BytesIO()
@@ -6474,6 +6605,7 @@ def exam_addall(eid):
     if _paper_locked(ex):
         return redirect(url_for("exam_edit", eid=eid, tab="basic"))
     cat = request.form.get("category", "")
+    tag = request.form.get("tag", "").strip()
     qtype = request.form.get("qtype", "")
     tab = request.form.get("tab", qtype)
     if qtype in THEORY_TYPES:
@@ -6485,11 +6617,11 @@ def exam_addall(eid):
             _replace_exam_type_questions(eid, qtype, qids)
         elif request.form.get("replace") == "1":
             _replace_exam_type_questions(eid, qtype, [])
-    n = db.add_questions_by_filter(eid, cat, qtype)
+    n = db.add_questions_by_filter(eid, cat, qtype, tag=tag)
     db.invalidate()
     if n:
-        scope = ("全部题库" if not (cat or qtype)
-                 else " / ".join(x for x in (cat, QTYPE_CN.get(qtype, qtype)) if x))
+        scope = ("全部题库" if not (cat or tag or qtype)
+                 else " / ".join(x for x in (cat, tag, QTYPE_CN.get(qtype, qtype)) if x))
         flash(f"已加入 {n} 题（{scope}）")
     else:
         flash("没有符合筛选条件的题目", "err")

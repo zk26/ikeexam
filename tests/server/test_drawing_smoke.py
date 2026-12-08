@@ -67,7 +67,8 @@ r = api.post("/api/drawing/upload", headers=_auth, data={
 check("上传成功", bool(r.get("ok")), str(r))
 check("服务端记录了文件", db.drawing_of(eid, "DRAWPC") is not None)
 row = db.drawing_of(eid, "DRAWPC")
-check("文件存在磁盘", row and os.path.isfile(row["saved_path"]),
+check("文件存在磁盘",
+      row and os.path.isfile(app_mod._resolve_artifact_path(row["saved_path"])),
       str(row))
 
 print("== 3. 重复上传覆盖 ==")

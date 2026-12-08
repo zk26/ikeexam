@@ -209,8 +209,12 @@ def show_about(parent):
                     font=(FONT, 9), cursor="hand2")
     repo.pack(anchor="w")
     repo.bind("<Button-1>", lambda event: webbrowser.open(ABOUT["repo"]))
-    tk.Label(info, text=f"{ABOUT['license']} License", bg=CARD, fg=GRAY,
-             font=(FONT, 9)).pack(anchor="w", pady=(10, 0))
+    tk.Label(info, text=f"{ABOUT['license']} License · 全部功能免费开源",
+             bg=CARD, fg=GRAY, font=(FONT, 9)).pack(anchor="w", pady=(10, 0))
+    tk.Label(info, text="右侧二维码为作者个人自愿赞赏渠道：\n"
+                        "不购买任何功能或授权，不构成技术支持或商业背书。",
+             bg=CARD, fg=GRAY, font=(FONT, 9), justify="left",
+             wraplength=300).pack(anchor="w", pady=(4, 0))
 
     qr_path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                            "about_qr.png")
@@ -1909,6 +1913,12 @@ class ExamEditor:
             cat_combo = self._control(ttk.Combobox(
                 bar, textvariable=cat_var, width=14, state="readonly"))
             cat_combo.pack(side="left")
+            ttk.Label(bar, text="考试标签", style="Muted.TLabel").pack(
+                side="left", padx=(8, 3))
+            tag_var = tk.StringVar(value="全部标签")
+            tag_combo = self._control(ttk.Combobox(
+                bar, textvariable=tag_var, width=14, state="readonly"))
+            tag_combo.pack(side="left")
             ttk.Label(bar, text="排序", style="Muted.TLabel").pack(
                 side="left", padx=(8, 3))
             sort_var = tk.StringVar(value="选题顺序")
@@ -1949,9 +1959,9 @@ class ExamEditor:
             count.pack(side="right", padx=(0, 10))
 
             left, tree = make_tree(
-                frame, ("sel", "id", "category", "score", "stem"),
-                ("选择", "ID", "分类", "分值", "全部题库"),
-                (46, 44, 92, 50, 360), stretch="stem", height=12)
+                frame, ("sel", "id", "category", "tags", "score", "stem"),
+                ("选择", "ID", "分类", "考试标签", "分值", "全部题库"),
+                (46, 44, 92, 110, 50, 320), stretch="stem", height=12)
             left.grid(row=2, column=0, sticky="nsew", padx=(0, 6))
             right, selected_tree = make_tree(
                 frame, ("order", "score", "stem"),
@@ -1963,10 +1973,12 @@ class ExamEditor:
             selected_tree.bind("<Double-1>", lambda event, k=key: self._remove_selected_question(k))
             filter_var.trace_add("write", lambda *args, k=key: self._render_question_page(k))
             cat_var.trace_add("write", lambda *args, k=key: self._render_question_page(k))
+            tag_var.trace_add("write", lambda *args, k=key: self._render_question_page(k))
             sort_var.trace_add("write", lambda *args, k=key: self._render_question_page(k))
             self.q_pages[key] = {
                 "frame": frame, "filter": filter_var, "category": cat_var,
-                "category_combo": cat_combo, "sort": sort_var, "random": random_var,
+                "category_combo": cat_combo, "tag": tag_var,
+                "tag_combo": tag_combo, "sort": sort_var, "random": random_var,
                 "tree": tree, "selected_tree": selected_tree, "count": count,
             }
 
@@ -2414,6 +2426,15 @@ class ExamEditor:
                        for question in self._questions_of_type(key)
                        if str(question.get("category") or "").strip()})
 
+    def _question_tags(self, key):
+        tags = set()
+        for question in self._questions_of_type(key):
+            for tag in question.get("tags") or []:
+                tag = str(tag).strip()
+                if tag:
+                    tags.add(tag)
+        return sorted(tags, key=lambda value: value.casefold())
+
     def _render_all_questions(self):
         for key in self.q_pages:
             self._render_question_page(key)
@@ -2426,19 +2447,32 @@ class ExamEditor:
             values=("全部分类",) + tuple(categories))
         if page["category"].get() not in ("全部分类",) + tuple(categories):
             page["category"].set("全部分类")
+        available_tags = self._question_tags(key)
+        page["tag_combo"].configure(values=("全部标签",) + tuple(available_tags))
+        if page["tag"].get() not in ("全部标签",) + tuple(available_tags):
+            page["tag"].set("全部标签")
         keyword = page["filter"].get().strip().lower()
         category = page["category"].get()
         if category == "全部分类":
             category = ""
+        tag = page["tag"].get()
+        if tag == "全部标签":
+            tag = ""
         mode = page["sort"].get()
         selected_pos = {qid: index for index, qid in enumerate(self.selected_qids)}
         rows = []
         for question in questions:
+            question_tags = [str(item).strip()
+                             for item in question.get("tags") or []
+                             if str(item).strip()]
             haystack = " ".join(str(question.get(field) or "") for field in
                                 ("stem", "category", "source")).lower()
+            haystack += " " + " ".join(question_tags).lower()
             if keyword and keyword not in haystack:
                 continue
             if category and str(question.get("category") or "").strip() != category:
+                continue
+            if tag and tag not in question_tags:
                 continue
             rows.append(question)
         if mode == "ID 升序":
@@ -2466,6 +2500,7 @@ class ExamEditor:
             tree.insert("", "end", iid=str(qid), values=(
                 "✓" if chosen else "○", qid,
                 question.get("category") or "未分类",
+                "、".join(question.get("tags") or []) or "-",
                 question.get("score") or 0, question.get("stem") or ""), tags=tags)
         selected_tree = page["selected_tree"]
         selected_tree.delete(*selected_tree.get_children())
@@ -2536,13 +2571,18 @@ class ExamEditor:
         category = page["category"].get()
         if category == "全部分类":
             category = ""
+        tag = page["tag"].get()
+        if tag == "全部标签":
+            tag = ""
         candidates = [question for question in self._questions_of_type(key)
                       if int(question["id"]) not in self.selected_qids
                       and (not category or
-                           str(question.get("category") or "").strip() == category)]
+                           str(question.get("category") or "").strip() == category)
+                      and (not tag or tag in [str(item).strip() for item in
+                                              question.get("tags") or []])]
         picked = random.sample(candidates, min(count, len(candidates)))
         if not picked:
-            mb.showinfo("随机抽题", "没有符合分类条件的未选题目。", parent=self.top)
+            mb.showinfo("随机抽题", "没有符合分类和标签条件的未选题目。", parent=self.top)
             return
         self.selected_qids.extend(int(question["id"]) for question in picked)
         page["sort"].set("选题顺序")
@@ -3175,9 +3215,9 @@ class QuestionBank(PageBase):
         self.summary = ttk.Label(self, text="", style="Muted.TLabel")
         self.summary.grid(row=1, column=0, sticky="w", pady=(0, 4))
         holder, self.tree = make_tree(
-            self, ("id", "type", "subject", "category", "difficulty", "source", "score", "stem"),
-            ("ID", "题型", "学科", "分类", "难度", "来源", "分值", "题干"),
-            (42, 70, 65, 95, 55, 100, 45, 310), stretch="stem", height=13)
+            self, ("id", "type", "subject", "category", "tags", "difficulty", "source", "score", "stem"),
+            ("ID", "题型", "学科", "分类", "考试标签", "难度", "来源", "分值", "题干"),
+            (42, 70, 65, 95, 110, 55, 100, 45, 280), stretch="stem", height=13)
         holder.grid(row=2, column=0, sticky="nsew")
         bottom = ttk.Frame(self)
         bottom.grid(row=3, column=0, sticky="ew", pady=(6, 0))
@@ -3210,7 +3250,9 @@ class QuestionBank(PageBase):
         category = self.category_var.get().strip().lower()
         shown = 0
         for question in self.questions:
-            if keyword and keyword not in str(question.get("stem") or "").lower():
+            tags = "、".join(str(tag) for tag in question.get("tags") or [])
+            if keyword and keyword not in (
+                    str(question.get("stem") or "") + " " + tags).lower():
                 continue
             if type_key and question.get("qtype") != type_key:
                 continue
@@ -3221,6 +3263,7 @@ class QuestionBank(PageBase):
                 qid, QTYPE_NAMES.get(question.get("qtype"), question.get("qtype")),
                 question.get("subject") or "—",
                 question.get("category") or "未分类",
+                tags or "—",
                 question.get("difficulty") or "未整理",
                 question.get("source") or "未整理",
                 question.get("score") or 0, question.get("stem") or ""))
@@ -3463,8 +3506,17 @@ class QuestionEditor:
         self.source_var = tk.StringVar(value="自创题")
         self._entry(meta, textvariable=self.source_var, width=16).pack(side="left")
 
+        tags_row = ttk.Frame(form)
+        tags_row.grid(row=6, column=0, sticky="ew", pady=(0, 6))
+        ttk.Label(tags_row, text="考试标签").pack(side="left")
+        self.tags_var = tk.StringVar()
+        self._entry(tags_row, textvariable=self.tags_var, width=40).pack(
+            side="left", padx=5)
+        ttk.Label(tags_row, text="多个标签用逗号分隔，组卷时可按标签筛选",
+                  style="Muted.TLabel").pack(side="left")
+
         self.code_frame = ttk.LabelFrame(form, text="程序填空专用", padding=7)
-        self.code_frame.grid(row=6, column=0, sticky="nsew", pady=4)
+        self.code_frame.grid(row=7, column=0, sticky="nsew", pady=4)
         self.code_frame.columnconfigure(0, weight=1)
         self.code_frame.columnconfigure(1, weight=1)
         ttk.Label(self.code_frame, text="语言").grid(row=0, column=0, sticky="w")
@@ -3488,7 +3540,7 @@ class QuestionEditor:
         self.expected_text.grid(row=4, column=1, sticky="nsew", padx=(8, 0))
 
         self.drag_frame = ttk.LabelFrame(form, text="拖拽题专用", padding=7)
-        self.drag_frame.grid(row=7, column=0, sticky="nsew", pady=4)
+        self.drag_frame.grid(row=8, column=0, sticky="nsew", pady=4)
         self.drag_frame.columnconfigure(1, weight=1)
         ttk.Label(self.drag_frame, text="布局").grid(row=0, column=0, sticky="w")
         self.layout_var = tk.StringVar(value="网格布局")
@@ -3547,11 +3599,11 @@ class QuestionEditor:
             text="拖拽项（每行一个）" if key == "drag" else
             "判断选项" if key == "judge" else "选项（每行一个，可带 A. 前缀）")
         if key == "code":
-            self.code_frame.grid(row=6, column=0, sticky="nsew", pady=4)
+            self.code_frame.grid(row=7, column=0, sticky="nsew", pady=4)
         else:
             self.code_frame.grid_remove()
         if key == "drag":
-            self.drag_frame.grid(row=7, column=0, sticky="nsew", pady=4)
+            self.drag_frame.grid(row=8, column=0, sticky="nsew", pady=4)
         else:
             self.drag_frame.grid_remove()
 
@@ -3566,6 +3618,7 @@ class QuestionEditor:
         self.subject_var.set(question.get("subject") or "")
         self.category_var.set(question.get("category") or "")
         self.source_var.set(question.get("source") or "")
+        self.tags_var.set("，".join(str(tag) for tag in question.get("tags") or []))
         self.language_var.set(question.get("language") or "python")
         self.code_text.insert("1.0", question.get("code") or "")
         self.stdin_text.insert("1.0", question.get("stdin_data") or "")
@@ -3616,6 +3669,7 @@ class QuestionEditor:
             "answer": answer, "score": score,
             "subject": self.subject_var.get().strip(),
             "category": self.category_var.get().strip(),
+            "tags": self.tags_var.get().strip(),
             "difficulty": self.difficulty_var.get().strip(),
             "source": self.source_var.get().strip(),
             "language": self.language_var.get() if qtype == "code" else "",
@@ -4234,6 +4288,8 @@ class ScoresWindow:
         self.controls = []
         self.rows = []
         self.row_refs = {}
+        self.row_details = {}
+        self.full_total = 0
         self.top = tk.Toplevel(main.root)
         self.top.title(f"考试成绩 · {exam.get('title', '')}")
         self.top.transient(main.root)
@@ -4313,11 +4369,13 @@ class ScoresWindow:
         self.tree.delete(*self.tree.get_children())
         self.rows = list(result.get("rows") or [])
         self.row_refs = {}
+        self.row_details = {}
         for index, row in enumerate(self.rows):
             iid = str(row.get("participant_id") or
                       f"host-{row.get('hostname') or index}-{index}")
             self.row_refs[iid] = {"participant_id": row.get("participant_id") or 0,
                                   "hostname": row.get("hostname") or ""}
+            self.row_details[iid] = row
             self.tree.insert("", "end", iid=iid,
                              values=(
                                  row.get("seat") or "—", row.get("name") or "—",
@@ -4330,11 +4388,25 @@ class ScoresWindow:
                                  row.get("filename") or ""))
         summary = result.get("summary") or {}
         stats = result.get("stats") or {}
+        self.full_total = float(summary.get("full_total") or 0)
         self.summary.configure(
             text=f"应到 {summary.get('count', 0)} 人 · 已交 {summary.get('submitted', 0)} 人 · "
                  f"平均分 {summary.get('avg_pct', 0)}% · 最高 {summary.get('max', 0)} 分 · "
                  f"及格率 {summary.get('pass_rate', 0)}% · "
                  f"当前在线 {stats.get('online', 0)} 人")
+
+    def _rate_of(self, row):
+        total = row.get("total") or 0
+        return round(total / self.full_total * 100, 1) if self.full_total else 0
+
+    def _row_summary(self, row):
+        parts = [row.get("name") or "未命名"]
+        if row.get("seat"):
+            parts.append(f"座位 {row['seat']}")
+        parts.append(f"总分 {row.get('total') or 0} / {self.full_total:g}")
+        parts.append(f"得分率 {self._rate_of(row)}%")
+        parts.append("已交" if row.get("submitted") else "未交")
+        return " · ".join(parts)
 
     def _context_menu(self, event):
         row = self.tree.identify_row(event.y)
@@ -4343,6 +4415,14 @@ class ScoresWindow:
         if row not in self.tree.selection():
             self.tree.selection_set(row)
         menu = tk.Menu(self.tree, tearoff=0)
+        detail = self.row_details.get(row) or {}
+        menu.add_command(label=self._row_summary(detail), state="disabled")
+        menu.add_command(label="查看该生成绩详情",
+                         command=lambda: self._show_detail(row))
+        menu.add_command(label="复制所选学生成绩", command=self._copy_scores)
+        menu.add_command(label="导出所选学生成绩单",
+                         command=self._export_selected_scores)
+        menu.add_separator()
         menu.add_command(label="导出所选学生作答原卷 PDF",
                          command=lambda: self._export_answer_pdf(True))
         menu.add_command(label="导出全班作答原卷 PDF",
@@ -4350,6 +4430,126 @@ class ScoresWindow:
         menu.add_separator()
         menu.add_command(label="刷新成绩", command=self._load)
         menu.tk_popup(event.x_root, event.y_root)
+
+    def _selected_refs(self):
+        return [self.row_refs[item] for item in self.tree.selection()
+                if item in self.row_refs]
+
+    def _copy_scores(self):
+        rows = [self.row_details[item] for item in self.tree.selection()
+                if item in self.row_details]
+        if not rows:
+            mb.showinfo("复制成绩", "请先选择一名或多名学生（Ctrl / Shift 多选）。",
+                        parent=self.top)
+            return
+        lines = ["\t".join([row.get("seat") or "-", row.get("name") or "-",
+                            f"{row.get('total') or 0} / {self.full_total:g}",
+                            f"{self._rate_of(row)}%"]) for row in rows]
+        self.top.clipboard_clear()
+        self.top.clipboard_append("\n".join(lines))
+        self.tip.configure(text=f"已复制 {len(rows)} 名学生成绩", foreground=GREEN)
+
+    def _export_selected_scores(self):
+        if self.app.busy:
+            return
+        refs = self._selected_refs()
+        if not refs:
+            mb.showinfo("导出成绩单", "请先选择一名或多名学生（Ctrl / Shift 多选）。",
+                        parent=self.top)
+            return
+        desktop = os.path.join(os.path.expanduser("~"), "Desktop")
+        initial_dir = desktop if os.path.isdir(desktop) else os.getcwd()
+        initial = safe_filename(self.exam.get("title") or f"exam{self.eid}")
+        path = filedialog.asksaveasfilename(
+            parent=self.top, title="保存成绩单", initialdir=initial_dir,
+            initialfile=f"{initial}_所选成绩单.csv", defaultextension=".csv",
+            filetypes=[("CSV 文件", "*.csv"), ("所有文件", "*.*")])
+        if not path:
+            return
+
+        def work():
+            return self.api.export_selected_csv(self.eid, refs, output_path=path)
+
+        def success(result):
+            if result.get("ok"):
+                self.tip.configure(text="成绩单已导出", foreground=GREEN)
+                mb.showinfo("导出完成", f"文件已保存：\n{result.get('path', path)}",
+                            parent=self.top)
+            else:
+                self.main.show_failure(result, "导出失败")
+
+        self.app.task(work, success, controls=self.controls,
+                      busy_text="正在生成成绩单…")
+
+    def _show_detail(self, iid):
+        if self.app.busy:
+            return
+        ref = self.row_refs.get(iid) or {}
+        if not ref.get("hostname"):
+            return
+
+        def work():
+            return self.api.student_detail(self.eid, ref["hostname"],
+                                           ref.get("participant_id") or 0)
+
+        def success(result):
+            if result.get("ok"):
+                self._detail_window(result)
+            else:
+                self.main.show_failure(result, "查看成绩详情")
+
+        self.app.task(work, success, controls=self.controls,
+                      busy_text="正在加载成绩详情…")
+
+    def _detail_window(self, result):
+        student = result.get("student") or {}
+        full_total = result.get("full_total") or 0
+        win = tk.Toplevel(self.top)
+        win.title(f"成绩详情 · {student.get('name') or student.get('hostname') or ''}")
+        win.transient(self.top)
+        width, height = ui_theme.fit_window(win, 1020, 640)
+        win.geometry(f"{width}x{height}")
+        win.minsize(760, 480)
+        win.configure(bg=BG)
+        outer = ttk.Frame(win, padding=12)
+        outer.pack(fill="both", expand=True)
+        outer.columnconfigure(0, weight=1)
+        outer.rowconfigure(2, weight=1)
+        total = student.get("total") or 0
+        rate = round(total / full_total * 100, 1) if full_total else 0
+        ttk.Label(outer, text=self._row_summary(student),
+                  style="Subtitle.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(outer, text="理论题逐题", style="Plaque.TLabel").grid(
+            row=1, column=0, sticky="w", pady=(10, 4))
+        holder, theory_tree = make_tree(
+            outer, ("no", "type", "stem", "answer", "std", "got", "full"),
+            ("题号", "题型", "试题", "学生作答", "标准答案", "得分", "满分"),
+            (52, 84, 260, 120, 120, 60, 60), stretch="stem", height=12)
+        holder.grid(row=2, column=0, sticky="nsew")
+        for item in result.get("theory") or []:
+            theory_tree.insert("", "end", values=(
+                item.get("no"), item.get("type"),
+                str(item.get("stem") or "").replace("\n", " ")[:60],
+                item.get("answer") or "未作答", item.get("std"),
+                item.get("got"), item.get("full")))
+        ttk.Label(outer, text="实操题", style="Plaque.TLabel").grid(
+            row=3, column=0, sticky="w", pady=(10, 4))
+        practice_holder, practice_tree = make_tree(
+            outer, ("task", "file", "score", "full"),
+            ("题目", "答卷文件", "得分", "满分"), (220, 320, 70, 70),
+            stretch="file", height=5)
+        practice_holder.grid(row=4, column=0, sticky="ew")
+        practice = result.get("practice") or []
+        for item in practice:
+            practice_tree.insert("", "end", values=(
+                item.get("task_name"), item.get("filename"),
+                item.get("score") if item.get("score") is not None else "未评分",
+                item.get("full")))
+        if not practice:
+            practice_tree.insert("", "end", values=("—", "未提交", "—", "—"))
+        make_button(outer, "关闭", win.destroy).grid(
+            row=5, column=0, sticky="e", pady=(10, 0))
+        ui_theme.center_on_parent(win, self.top)
 
     def _export_answer_pdf(self, selected_only):
         if self.app.busy:

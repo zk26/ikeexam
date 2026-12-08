@@ -772,6 +772,12 @@ function delRoster(rid){
       {# 只列出**这个题型实际有题**的分类，免得选了个空分类什么都抽不到 #}
       {% for c in cats_by_type.get(type_key, []) %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
     </select>
+    <label>考试标签</label>
+    <select class="f-tag">
+      <option value="">全部标签</option>
+      {# 同样只列出这个题型实际用到的标签 #}
+      {% for t in tags_by_type.get(type_key, []) %}<option value="{{ t }}">{{ t }}</option>{% endfor %}
+    </select>
     <label>排序</label>
     <select class="f-sort" style="width:132px">
       <option value="order">选题顺序</option>
@@ -788,13 +794,14 @@ function delRoster(rid){
   <table class="qTable-{{ type_key }}">
     <tr><th style="width:48px">选</th><th>题干</th><th style="width:96px">分类</th><th style="width:48px">分值</th>{% if type_key == 'drag' %}<th style="width:72px">编辑</th>{% endif %}</tr>
     {% for q in allq if q.qtype == type_key %}
-    <tr data-cat="{{ q.category or '' }}" data-qid="{{ q.id }}" data-id="{{ q.id }}" data-score="{{ q.score }}"
+    <tr data-cat="{{ q.category or '' }}" data-tags='{{ q.tags|tojson }}' data-qid="{{ q.id }}" data-id="{{ q.id }}" data-score="{{ q.score }}"
         class="{{ 'selected' if q.id in selected_qids else '' }}">
       <td><input type="checkbox" name="qids" value="{{ q.id }}"
                  {% if q.id in selected_qids %}checked{% endif %}
                  onchange="onQuestionChange('{{ type_key }}', this)"></td>
       <td title="{{ q.stem }}">{{ q.stem[:70] }}</td>
-      <td class="muted">{{ q.category or '-' }}</td>
+      <td class="muted">{{ q.category or '-' }}
+        {% if q.tags %}<div style="font-size:11px;margin-top:2px">标签：{{ q.tags|join('、') }}</div>{% endif %}</td>
       <td>{{ q.score }}</td>
       {% if type_key == 'drag' %}<td><button type="button" class="btn ghost sm" onclick="openDragEditor({{ q.id }}, this)">编辑</button></td>{% endif %}
     </tr>
@@ -850,13 +857,15 @@ function delRoster(rid){
     <button type="button" class="btn"
             onclick="submitMain('/exam/{{ exam.id }}/random',
                       {qtype:'{{ type_key }}', selection_present:1, category: catOf(this),
+                       tag: tagOf(this),
                        n: document.getElementById('n-{{ type_key }}').value})">
       随机抽题（立即保存）
     </button>
     <button type="button" class="btn orange"
             onclick="submitMain('/exam/{{ exam.id }}/addall',
-                      {qtype:'{{ type_key }}', selection_present:1, category: catOf(this)})">
-      加入当前分类全部（立即保存）
+                      {qtype:'{{ type_key }}', selection_present:1, category: catOf(this),
+                       tag: tagOf(this)})">
+      加入当前筛选全部（立即保存）
     </button>
     <span class="muted">勾选、移除和排序会自动保存；随机抽题和批量加入会立即写入。</span>
   </div>
@@ -1478,15 +1487,24 @@ function sortSelectedQuestions(type){
   if(rows.length > 1) queueQuestionSave(type);
   quickTip('已按当前规则重排已选题目');
 }
+function rowTags(row){
+  try { return JSON.parse(row.dataset.tags || '[]'); }
+  catch(e){ return []; }
+}
 function filterQuestionBank(type){
   var card = document.getElementById('tab-' + type).querySelector('.card');
   var keyword = card.querySelector('.f-keyword').value.trim().toLowerCase();
   var category = card.querySelector('.f-cat').value;
+  var tagSel = card.querySelector('.f-tag');
+  var tag = tagSel ? tagSel.value : '';
   var table = card.querySelector('.qTable-' + type);
   table.querySelectorAll('tr[data-qid]').forEach(function(row){
-    var haystack = (row.cells[1].textContent + ' ' + (row.dataset.cat || '')).toLowerCase();
+    var tags = rowTags(row);
+    var haystack = (row.cells[1].textContent + ' ' + (row.dataset.cat || '') + ' ' +
+                    tags.join(' ')).toLowerCase();
     row.style.display = (!keyword || haystack.indexOf(keyword) >= 0) &&
-                        (!category || row.dataset.cat === category) ? '' : 'none';
+                        (!category || row.dataset.cat === category) &&
+                        (!tag || tags.indexOf(tag) >= 0) ? '' : 'none';
   });
   sortQuestionBank(type);
 }
@@ -1597,9 +1615,13 @@ function quickSave(){
 document.querySelectorAll('.qtype-cb, .typing-enable, input[name="practice_types"]')
   .forEach(function(cb){ cb.addEventListener('change', quickSave); });
 
-/* 随机抽题 / 全选该题型：带上当前选的分类（「全部分类」= 不限） */
+/* 随机抽题 / 全选该题型：带上当前选的分类和考试标签（「全部」= 不限） */
 function catOf(btn){
   var sel = btn.closest('.card').querySelector('.f-cat');
+  return sel ? sel.value : '';
+}
+function tagOf(btn){
+  var sel = btn.closest('.card').querySelector('.f-tag');
   return sel ? sel.value : '';
 }
 
@@ -1719,6 +1741,10 @@ document.querySelectorAll('.f-keyword').forEach(function(input){
   input.addEventListener('input', function(){ filterQuestionBank(type); });
 });
 document.querySelectorAll('.f-cat').forEach(function(sel){
+  var type = sel.closest('.tab-panel').id.replace('tab-', '');
+  sel.addEventListener('change', function(){ filterQuestionBank(type); });
+});
+document.querySelectorAll('.f-tag').forEach(function(sel){
   var type = sel.closest('.tab-panel').id.replace('tab-', '');
   sel.addEventListener('change', function(){ filterQuestionBank(type); });
 });

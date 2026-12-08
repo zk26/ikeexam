@@ -51,7 +51,9 @@
   {% for r in rows %}
   <tr class="answer-row" data-pid="{{ r.participant_id or 0 }}"
       data-host="{{ r.hostname }}" data-name="{{ r.name or '未命名' }}"
-      title="右键导出该生原卷；Ctrl / Shift 点击可多选">
+      data-seat="{{ r.seat or '' }}" data-total="{{ r.total or 0 }}"
+      data-submitted="{{ '1' if r.submitted else '0' }}"
+      title="右键查看成绩详情、复制成绩、导出成绩单或作答原卷；Ctrl / Shift 点击可多选">
     <td>{{ r.seat or '-' }}</td>
     <td><b>{{ r.name or '-' }}</b></td>
     <td class="mono">{{ r.hostname }}</td>
@@ -83,16 +85,32 @@
 </div>
 <div id="answerMenu" style="display:none;position:fixed;z-index:120;background:#fff;
      border:1px solid var(--line);border-radius:8px;box-shadow:3px 3px 0 rgba(39,50,74,.18);
-     padding:4px;min-width:210px">
-  <button class="btn ghost sm" style="width:100%;text-align:left" onclick="exportSelectedAnswers()">
+     padding:4px;min-width:230px">
+  <div id="answerMenuHead" style="padding:6px 10px 8px;margin-bottom:4px;
+       border-bottom:1px solid var(--line);font-size:13px;line-height:1.6"></div>
+  <button class="btn ghost sm" style="width:100%;justify-content:flex-start" onclick="viewStudentDetail()">
+    查看该生成绩详情</button>
+  <button class="btn ghost sm" style="width:100%;justify-content:flex-start" onclick="copySelectedScores()">
+    复制所选学生成绩</button>
+  <button class="btn ghost sm" style="width:100%;justify-content:flex-start" onclick="exportSelectedScores()">
+    导出所选学生成绩单</button>
+  <div style="border-top:1px solid var(--line);margin:4px 0"></div>
+  <button class="btn ghost sm" style="width:100%;justify-content:flex-start" onclick="exportSelectedAnswers()">
     导出所选学生作答原卷 PDF</button>
-  <button class="btn ghost sm" style="width:100%;text-align:left" onclick="exportAllAnswers()">
+  <button class="btn ghost sm" style="width:100%;justify-content:flex-start" onclick="exportAllAnswers()">
     导出全班作答原卷 PDF</button>
 </div>
 <form id="answerPdfForm" method="post" action="/scores/{{ exam.id }}/answers/pdf" style="display:none">
   <input type="hidden" name="_csrf" value="{{ csrf_token }}">
   <input type="hidden" name="students" id="answerPdfStudents" value="">
 </form>
+<form id="scoreCsvForm" method="post" action="/scores/{{ exam.id }}/selected/csv" style="display:none">
+  <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+  <input type="hidden" name="students" id="scoreCsvStudents" value="">
+</form>
+<div id="copyTip" style="display:none;position:fixed;left:50%;bottom:28px;
+     transform:translateX(-50%);z-index:130;background:#1f2937;color:#fff;
+     padding:8px 14px;border-radius:8px;font-size:13px"></div>
 </div>
 
 <!-- ================= 数据可视化 ================= -->
@@ -150,11 +168,31 @@
   var rows = Array.prototype.slice.call(document.querySelectorAll('.answer-row'));
   var selected = new Set();
   var anchor = null;
+  var contextRow = null;
   var menu = document.getElementById('answerMenu');
+  var menuHead = document.getElementById('answerMenuHead');
+  var FULL_TOTAL = {{ summary.full_total|tojson }};
   function paint() {
     rows.forEach(function (row) { row.classList.toggle('selected', selected.has(row)); });
   }
   function selectOne(row) { selected.clear(); selected.add(row); anchor = row; paint(); }
+  function rateOf(row) {
+    var total = parseFloat(row.dataset.total) || 0;
+    return FULL_TOTAL ? Math.round(total / FULL_TOTAL * 1000) / 10 : 0;
+  }
+  function describe(row) {
+    var parts = [row.dataset.name || '未命名'];
+    if (row.dataset.seat) parts.push('座位 ' + row.dataset.seat);
+    parts.push('总分 ' + (row.dataset.total || 0) + ' / ' + FULL_TOTAL);
+    parts.push('得分率 ' + rateOf(row) + '%');
+    parts.push(row.dataset.submitted === '1' ? '已交' : '未交');
+    return parts.join(' · ');
+  }
+  function selectedRefs() {
+    return rows.filter(function (row) { return selected.has(row); }).map(function (row) {
+      return {participant_id: parseInt(row.dataset.pid, 10) || 0, hostname: row.dataset.host};
+    });
+  }
   rows.forEach(function (row, index) {
     row.addEventListener('click', function (event) {
       if (event.ctrlKey || event.metaKey) {
@@ -171,20 +209,76 @@
     row.addEventListener('contextmenu', function (event) {
       event.preventDefault();
       if (!selected.has(row)) selectOne(row);
+      contextRow = row;
+      menuHead.innerHTML = '';
+      var name = document.createElement('div');
+      name.textContent = describe(row);
+      name.style.fontWeight = '600';
+      menuHead.appendChild(name);
+      if (selected.size > 1) {
+        var more = document.createElement('div');
+        more.className = 'muted';
+        more.textContent = '已选 ' + selected.size + ' 人';
+        menuHead.appendChild(more);
+      }
       menu.style.display = 'block';
-      menu.style.left = Math.min(event.pageX, window.innerWidth - 225) + 'px';
-      menu.style.top = Math.min(event.pageY, window.innerHeight - 100) + 'px';
+      menu.style.left = Math.max(8, Math.min(event.clientX,
+        window.innerWidth - menu.offsetWidth - 8)) + 'px';
+      menu.style.top = Math.max(8, Math.min(event.clientY,
+        window.innerHeight - menu.offsetHeight - 8)) + 'px';
     });
   });
   document.addEventListener('click', function (event) {
     if (!menu.contains(event.target)) menu.style.display = 'none';
   });
   window.addEventListener('resize', function () { menu.style.display = 'none'; });
+  function showTip(text) {
+    var tip = document.getElementById('copyTip');
+    tip.textContent = text;
+    tip.style.display = 'block';
+    clearTimeout(tip._timer);
+    tip._timer = setTimeout(function () { tip.style.display = 'none'; }, 1800);
+  }
+  window.viewStudentDetail = function () {
+    if (!contextRow) return;
+    location.href = '/detail/{{ exam.id }}/' + encodeURIComponent(contextRow.dataset.host)
+      + '?participant_id=' + (parseInt(contextRow.dataset.pid, 10) || 0);
+  };
+  window.copySelectedScores = function () {
+    var picked = rows.filter(function (row) { return selected.has(row); });
+    if (!picked.length) { showTip('请先选择一名或多名学生（Ctrl / Shift 多选）。'); return; }
+    var text = picked.map(function (row) {
+      return [row.dataset.seat || '-', row.dataset.name || '-',
+              (row.dataset.total || 0) + ' / ' + FULL_TOTAL,
+              rateOf(row) + '%'].join('\t');
+    }).join('\n');
+    function done() { showTip('已复制 ' + picked.length + ' 名学生成绩'); }
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text, done); });
+    } else {
+      fallbackCopy(text, done);
+    }
+  };
+  function fallbackCopy(text, done) {
+    var box = document.createElement('textarea');
+    box.value = text;
+    box.style.position = 'fixed';
+    box.style.opacity = '0';
+    document.body.appendChild(box);
+    box.select();
+    try { document.execCommand('copy'); done(); }
+    catch (err) { showTip('复制失败，请手动选择后复制。'); }
+    document.body.removeChild(box);
+  }
+  window.exportSelectedScores = function () {
+    var refs = selectedRefs();
+    if (!refs.length) { showTip('请先选择一名或多名学生（Ctrl / Shift 多选）。'); return; }
+    document.getElementById('scoreCsvStudents').value = JSON.stringify(refs);
+    document.getElementById('scoreCsvForm').submit();
+  };
   window.exportSelectedAnswers = function () {
-    var refs = rows.filter(function (row) { return selected.has(row); }).map(function (row) {
-      return {participant_id: parseInt(row.dataset.pid, 10) || 0, hostname: row.dataset.host};
-    });
-    if (!refs.length) { alert('请先选择一名或多名学生（Ctrl / Shift 多选）。'); return; }
+    var refs = selectedRefs();
+    if (!refs.length) { showTip('请先选择一名或多名学生（Ctrl / Shift 多选）。'); return; }
     document.getElementById('answerPdfStudents').value = JSON.stringify(refs);
     document.getElementById('answerPdfForm').submit();
   };

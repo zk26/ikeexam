@@ -463,6 +463,21 @@ class AdminAPI:
             headers={"Content-Type": "application/json; charset=utf-8"},
             timeout=timeout, binary=True, output_path=output_path)
 
+    def export_selected_csv(self, eid, students, timeout=60, output_path=None):
+        body = json.dumps({"students": list(students or [])}, ensure_ascii=False).encode("utf-8")
+        if len(body) > MAX_JSON_BYTES:
+            return {"ok": False, "msg": "导出请求超过大小限制"}
+        return self._perform(
+            "POST", self._path("exam", int(eid), "selected", "csv"), body=body,
+            headers={"Content-Type": "application/json; charset=utf-8"},
+            timeout=timeout, binary=True, output_path=output_path)
+
+    def student_detail(self, eid, hostname, participant_id=0, timeout=30):
+        query = urllib.parse.urlencode({"host": hostname or "",
+                                        "participant_id": int(participant_id or 0)})
+        return self._req("GET", self._path("exam", int(eid), "student", "detail")
+                         + "?" + query, timeout=timeout)
+
     # 与路由命名一致的可读别名，便于维护和外部调用。
     exam_questions = set_exam_questions
     exam_practice = set_exam_practice

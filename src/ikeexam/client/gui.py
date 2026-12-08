@@ -809,8 +809,12 @@ class App:
         repo.pack(anchor="w")
         repo.bind("<Button-1>", lambda event: webbrowser.open(
             "https://github.com/zk26/ikeexam"))
-        tk.Label(info, text="MIT License", bg=CARD, fg=GRAY,
+        tk.Label(info, text="MIT License · 全部功能免费开源", bg=CARD, fg=GRAY,
                  font=(FONT, 9)).pack(anchor="w", pady=(10, 0))
+        tk.Label(info, text="右侧二维码为作者个人自愿赞赏渠道：\n"
+                            "不购买任何功能或授权，不构成技术支持或商业背书。",
+                 bg=CARD, fg=GRAY, font=(FONT, 9), justify="left",
+                 wraplength=300).pack(anchor="w", pady=(4, 0))
 
         image = Image.open(_about_qr_path())
         image.thumbnail((250, 250), Image.Resampling.LANCZOS)

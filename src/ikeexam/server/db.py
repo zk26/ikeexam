@@ -401,6 +401,7 @@ def init():
         score      REAL DEFAULT 2,
         category   TEXT DEFAULT '',         -- 分类，便于抽题
         subject    TEXT DEFAULT '',         -- 学科（语文/数学/英语/信息技术…）
+        tags       TEXT DEFAULT '[]',       -- 老师自定义考试标签 JSON 数组
         language   TEXT DEFAULT '',         -- 程序填空的语言：python / cpp（其余题型留空）
         code       TEXT DEFAULT '',         -- 程序填空的代码模板，用 ____ 标记空
         stdin_data TEXT DEFAULT '',         -- 程序填空的运行输入（可选）
@@ -892,6 +893,7 @@ def _migrate():
                      ("source", "ALTER TABLE questions ADD COLUMN source TEXT DEFAULT ''"),
                      # 学科分类（语文/数学/英语/信息技术…）
                      ("subject", "ALTER TABLE questions ADD COLUMN subject TEXT DEFAULT ''"),
+                     ("tags", "ALTER TABLE questions ADD COLUMN tags TEXT DEFAULT '[]'"),
                      # 拖拽题的槽位定义（JSON），程序填空不用它
                      ("payload", "ALTER TABLE questions ADD COLUMN payload TEXT DEFAULT ''"),
                      ("owner_exam_id", "ALTER TABLE questions ADD COLUMN owner_exam_id INTEGER DEFAULT 0")):
@@ -2217,19 +2219,49 @@ def stats(exam_id):
 # ================= 理论题 =================
 
 # ---------------- 题库 ----------------
+def normalize_question_tags(value):
+    """统一考试标签：支持数组或中英文逗号、分号、换行分隔的字符串。"""
+    if value is None:
+        return []
+    if isinstance(value, str):
+        try:
+            parsed = json.loads(value)
+            value = parsed if isinstance(parsed, list) else value
+        except (TypeError, ValueError):
+            pass
+    if not isinstance(value, (list, tuple)):
+        value = [value]
+    tags, seen = [], set()
+    for item in value:
+        for tag in re.split(r"[,，;；\n]+", str(item or "")):
+            tag = tag.strip()
+            if not tag:
+                continue
+            if len(tag) > 30:
+                tag = tag[:30]
+            key = tag.casefold()
+            if key not in seen:
+                seen.add(key)
+                tags.append(tag)
+            if len(tags) >= 12:
+                return tags
+    return tags
+
+
 def _insert_question(c, q, owner_exam_id=0):
     payload = q.get("payload", "") or ""
     if isinstance(payload, (dict, list)):
         payload = json.dumps(payload, ensure_ascii=False)
     cur = c.execute("""INSERT INTO questions(qtype,stem,options,answer,score,
-                        category,subject,language,code,stdin_data,expected_output,
+                        category,subject,tags,language,code,stdin_data,expected_output,
                         difficulty,source,payload,owner_exam_id,created_at)
-                       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                     (q["qtype"], q["stem"],
                      json.dumps(q.get("options", []), ensure_ascii=False),
                      str(q["answer"]).strip(), float(q.get("score", 2)),
                      q.get("category", ""),
                      q.get("subject", "") or "",
+                     json.dumps(normalize_question_tags(q.get("tags")), ensure_ascii=False),
                      q.get("language", "") or "",
                      q.get("code", "") or "",
                      q.get("stdin_data", "") or "",
@@ -2264,7 +2296,7 @@ def update_question(qid, q):
     """
     opt = {"qtype": False, "stem": False, "options": False, "answer": False,
            "score": False, "category": False, "subject": False,
-           "language": True, "code": True, "stdin_data": True,
+           "tags": True, "language": True, "code": True, "stdin_data": True,
            "expected_output": True,
            "difficulty": True, "source": True, "payload": True}
     sets, vals = [], []
@@ -2277,6 +2309,8 @@ def update_question(qid, q):
         v = q[col]
         if col == "options":
             v = json.dumps(v or [], ensure_ascii=False)
+        elif col == "tags":
+            v = json.dumps(normalize_question_tags(v), ensure_ascii=False)
         elif col == "answer":
             v = str(v or "").strip()
         elif col == "score":
@@ -2398,6 +2432,11 @@ def _q(row):
         d["options"] = json.loads(d.get("options") or "[]")
     except Exception:
         d["options"] = []
+    try:
+        parsed_tags = json.loads(d.get("tags") or "[]")
+    except (TypeError, ValueError):
+        parsed_tags = []
+    d["tags"] = normalize_question_tags(parsed_tags)
     return d
 
 
@@ -2416,7 +2455,7 @@ def get_question(qid):
 
 
 def list_questions(category=None, keyword=None, qtype=None,
-                   difficulty=None, source=None):
+                   difficulty=None, source=None, tag=None):
     c = conn()
     sql = "SELECT * FROM questions WHERE COALESCE(owner_exam_id,0)=0"
     args = []
@@ -2438,7 +2477,18 @@ def list_questions(category=None, keyword=None, qtype=None,
     sql += " ORDER BY id DESC"
     rows = c.execute(sql, args).fetchall()
     c.close()
-    return [_q(r) for r in rows]
+    questions = [_q(r) for r in rows]
+    if tag:
+        questions = [question for question in questions if tag in question["tags"]]
+    return questions
+
+
+def list_question_tags():
+    """题库中已使用的老师自定义考试标签，按名称排序。"""
+    tags = set()
+    for question in list_questions():
+        tags.update(question.get("tags") or [])
+    return sorted(tags, key=lambda value: value.casefold())
 
 
 def question_meta_counts():
@@ -2547,14 +2597,16 @@ def _import_question_batch(c, items):
                                      ensure_ascii=False)
             c.execute(
                 """INSERT INTO questions(qtype,stem,options,answer,score,
-                                        category,language,code,stdin_data,
+                                        category,subject,tags,language,code,stdin_data,
                                         expected_output,difficulty,source,
                                         payload,created_at)
-                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (q["qtype"], q["stem"],
                  json.dumps(q.get("options", []), ensure_ascii=False),
                  str(q["answer"]).strip(), float(q.get("score", 2)),
                  q.get("category", ""),
+                 q.get("subject", "") or "",
+                 json.dumps(normalize_question_tags(q.get("tags")), ensure_ascii=False),
                  q.get("language", "") or "",
                  q.get("code", "") or "",
                  q.get("stdin_data", "") or "",
@@ -3116,27 +3168,24 @@ def _filter_sql(category="", qtype="", difficulty="", source=""):
     return (" AND ".join(w) if w else "1=1"), args
 
 
-def add_questions_by_filter(exam_id, category="", qtype="", limit=None):
-    """
-    按筛选条件把题加入试卷（不重复）。
-    两个筛选都为空 = 全选题库。
-    返回实际新增的题数。
-    """
+def add_questions_by_filter(exam_id, category="", qtype="", limit=None, tag=""):
+    """按分类、题型、考试标签把题加入试卷（不重复）。"""
     where, args = _filter_sql(category, qtype)
-    sql = f"SELECT id FROM questions WHERE {where} ORDER BY id"
-    if limit:
-        sql += " LIMIT ?"
-        args.append(int(limit))
+    sql = f"SELECT id,tags FROM questions WHERE {where} ORDER BY id"
     c = conn()
     rows = c.execute(sql, args).fetchall()
     c.close()
     have = list(exam_question_ids(exam_id))
     added = 0
-    for r in rows:
-        if r["id"] in have:
+    for row in rows:
+        if tag and tag not in normalize_question_tags(row["tags"]):
             continue
-        have.append(r["id"])
+        if row["id"] in have:
+            continue
+        have.append(row["id"])
         added += 1
+        if limit and added >= int(limit):
+            break
     if added:
         set_exam_questions(exam_id, have)
     return added
@@ -3151,18 +3200,16 @@ def clear_exam_questions(exam_id):
     return True
 
 
-def random_pick(exam_id, category="", n=5, qtype=""):
-    """
-    按分类 + 题型随机抽 n 题加入试卷。
-    返回本次实际抽中的题目 id 列表（空列表=没抽到）。
-    """
+def random_pick(exam_id, category="", n=5, qtype="", tag=""):
+    """按分类、题型、考试标签随机抽 n 题加入试卷。"""
     where, args = _filter_sql(category, qtype)
     c = conn()
     rows = c.execute(
-        f"SELECT id FROM questions WHERE {where} ORDER BY RANDOM() LIMIT ?",
-        args + [int(n)]).fetchall()
-    picked = [r["id"] for r in rows]
+        f"SELECT id,tags FROM questions WHERE {where} ORDER BY RANDOM()", args).fetchall()
     c.close()
+    candidates = [row["id"] for row in rows
+                  if not tag or tag in normalize_question_tags(row["tags"])]
+    picked = candidates[:max(0, int(n))]
     have = list(exam_question_ids(exam_id))
     for qid in picked:
         if qid not in have:
@@ -3983,6 +4030,8 @@ def _normalize_bundle_question(item):
         "qtype": qtype, "stem": stem, "options": options,
         "answer": str(item.get("answer", "")).strip(), "score": score,
         "category": _bundle_text(item.get("category", "")),
+        "subject": _bundle_text(item.get("subject", "")),
+        "tags": normalize_question_tags(item.get("tags")),
         "language": _bundle_text(item.get("language", "")),
         "code": _bundle_text(item.get("code", "")),
         "stdin_data": _bundle_text(item.get("stdin_data", "")),
@@ -4050,7 +4099,7 @@ def export_bundle(eid):
         "questions": [
             {k: q.get(k, "") for k in (
                 "qtype", "stem", "options", "answer", "score", "category",
-                "language", "code", "stdin_data", "expected_output",
+                "subject", "tags", "language", "code", "stdin_data", "expected_output",
                 "difficulty", "source", "payload")}
             for q in get_exam_questions(eid)
         ],

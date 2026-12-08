@@ -6,7 +6,7 @@
   <div>
     <div class="page-kicker">{{ icon('book', 14) }} 好题积累站</div>
     <h1>题库管理</h1>
-    <p class="muted">按难度与来源整理，组卷时更顺手。</p>
+    <p class="muted">按难度、来源和自定义考试标签整理，组卷时可按标签筛选。</p>
   </div>
   <div class="head-actions">
     <button class="btn green" onclick="document.getElementById('impq').click()">
@@ -32,22 +32,22 @@
     <span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
       <b style="font-size:13px">难度</b>
       <a class="btn {% if not current_diff %}green{% else %}ghost{% endif %} sm"
-         href="/questions?cat={{ current_cat or '' }}&qtype={{ current_type or '' }}&source={{ current_source or '' }}">全部</a>
+         href="/questions?cat={{ current_cat or '' }}&qtype={{ current_type or '' }}&source={{ current_source or '' }}&tag={{ current_tag or '' }}">全部</a>
       {% for d in difficulties %}
       {% set n = difficulty_counts.difficulty.get(d, 0) %}
       <a class="btn {% if current_diff==d %}green{% else %}ghost{% endif %} sm"
-         href="/questions?cat={{ current_cat or '' }}&qtype={{ current_type or '' }}&difficulty={{ d }}&source={{ current_source or '' }}">
+         href="/questions?cat={{ current_cat or '' }}&qtype={{ current_type or '' }}&difficulty={{ d }}&source={{ current_source or '' }}&tag={{ current_tag or '' }}">
         {{ d }}（{{ n }}）</a>
       {% endfor %}
     </span>
     <span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
       <b style="font-size:13px">来源</b>
       <a class="btn {% if not current_source %}green{% else %}ghost{% endif %} sm"
-         href="/questions?cat={{ current_cat or '' }}&qtype={{ current_type or '' }}&difficulty={{ current_diff or '' }}">全部</a>
+         href="/questions?cat={{ current_cat or '' }}&qtype={{ current_type or '' }}&difficulty={{ current_diff or '' }}&tag={{ current_tag or '' }}">全部</a>
       {% for s in sources %}
       {% set n = difficulty_counts.source.get(s, 0) %}
       <a class="btn {% if current_source==s %}green{% else %}ghost{% endif %} sm"
-         href="/questions?cat={{ current_cat or '' }}&qtype={{ current_type or '' }}&difficulty={{ current_diff or '' }}&source={{ s }}">
+         href="/questions?cat={{ current_cat or '' }}&qtype={{ current_type or '' }}&difficulty={{ current_diff or '' }}&source={{ s }}&tag={{ current_tag or '' }}">
         {{ s }}（{{ n }}）</a>
       {% endfor %}
     </span>
@@ -66,10 +66,25 @@
 <div class="card" style="padding:12px 16px">
   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
     <a class="btn {% if not current_cat %}green{% else %}ghost{% endif %} sm"
-       href="/questions?qtype={{ current_type or '' }}">全部（{{ questions|length }}）</a>
+       href="/questions?qtype={{ current_type or '' }}&tag={{ current_tag or '' }}">全部（{{ questions|length }}）</a>
     {% for c in categories %}
     <a class="btn {% if current_cat==c %}green{% else %}ghost{% endif %} sm"
-       href="/questions?cat={{ c }}&qtype={{ current_type or '' }}">{{ c }}</a>
+       href="/questions?cat={{ c }}&qtype={{ current_type or '' }}&tag={{ current_tag or '' }}">{{ c }}</a>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- 老师自定义考试标签 -->
+<div class="card" style="padding:12px 16px">
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <b style="font-size:13px">考试标签</b>
+    <a class="btn {% if not current_tag %}green{% else %}ghost{% endif %} sm"
+       href="/questions?cat={{ current_cat or '' }}&qtype={{ current_type or '' }}&difficulty={{ current_diff or '' }}&source={{ current_source or '' }}">全部</a>
+    {% for tag in tags %}
+    <a class="btn {% if current_tag==tag %}green{% else %}ghost{% endif %} sm"
+       href="/questions?cat={{ current_cat or '' }}&qtype={{ current_type or '' }}&difficulty={{ current_diff or '' }}&source={{ current_source or '' }}&tag={{ tag }}">{{ tag }}</a>
+    {% else %}
+    <span class="muted">在题目编辑框中输入标签后，这里会自动列出。</span>
     {% endfor %}
   </div>
 </div>
@@ -108,6 +123,7 @@
   {# 记住当前筛选，保存后跳回同一个分类/题型，而不是回到"全部" #}
   <input type="hidden" name="ret_cat" value="{{ current_cat or '' }}">
   <input type="hidden" name="ret_qtype" value="{{ current_type or '' }}">
+  <input type="hidden" name="ret_tag" value="{{ current_tag or '' }}">
   <div class="row">
     <select name="qtype" id="qType" onchange="onTypeChange(this)">
       <option value="single">单选题</option>
@@ -137,6 +153,15 @@
     </select>
     <input type="text" name="category_custom" id="catCustom" placeholder="输入新分类名"
            style="width:140px;display:none">
+  </div>
+  <div class="row">
+    <label>考试标签</label>
+    <input type="text" name="tags" id="qTags" list="tagList"
+           placeholder="如：月考、班级易错、函数专题" style="width:360px">
+    <datalist id="tagList">
+      {% for tag in tags %}<option value="{{ tag }}"></option>{% endfor %}
+    </datalist>
+    <span class="muted">老师自定义，多个标签用逗号分隔；组卷时可按标签筛选。</span>
   </div>
   <div class="row">
     <input type="text" name="stem" id="qStem" placeholder="题干内容" style="width:100%">
@@ -268,6 +293,7 @@ body.table-resizing,body.table-resizing *{cursor:col-resize!important;user-selec
     <td class="mono" style="font-size:11px" title="{{ ans }}">{{ ans[:18] }}{% if ans|length > 18 %}…{% endif %}</td>
     <td>{{ q.score|int if q.score == q.score|int else q.score }}</td>
     <td>{{ q.category or '-' }}
+        {% if q.tags %}<div class="muted" style="font-size:11px;margin-top:2px">标签：{{ q.tags|join('、') }}</div>{% endif %}
         {% if q.qtype=='code' %}<div class="muted">{{ q.language }}</div>{% endif %}</td>
     <td>
       {% if q.difficulty %}<span class="tag {{ 'warn' if q.difficulty=='挑战' else 'info' if q.difficulty=='进阶' else 'ok' }}">{{ q.difficulty }}</span>{% endif %}
@@ -525,6 +551,7 @@ function editQ(btn){
   setv('qCode', ''); setv('qStdin', ''); setv('qStdout', ''); setv('catCustom', '');
   setv('qDragItems', ''); setv('qDragSlots', '');
   setv('qDragLayout', 'grid');
+  setv('qTags', '');
 
   $('qType').value = q.qtype;
   onTypeChange();                       // 先按题型显示/隐藏，再填值
@@ -549,6 +576,7 @@ function editQ(btn){
   setv('qStdout', q.expected_output || '');
   setv('qDiff', q.difficulty || '');
   setv('qSource', q.source || '');
+  setv('qTags', (q.tags || []).join('，'));
   selectCategory(q.category);
 
   var f = $('qForm');

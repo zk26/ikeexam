@@ -196,27 +196,43 @@ def main():
                                   headers={"X-Exam-Token": token})
     check("心跳不能降级已交卷状态", db.get_student("AUDIT-LIFE")["status"] == "submitted")
 
-    # 不同机器同姓名+座位冲突；同机重连与下一场考试不受影响。
-    identity_eid = make_exam("身份占用", ["single"], roster=[("01", "同一考生")])
+    # 换机器续考：同姓名+座位在另一台机器登录会复用 participant_id、迁移作答并作废旧机器凭证。
+    identity_eid = make_exam("身份占用", ["single"],
+                             roster=[("01", "同一考生"), ("01", "另一考生")])
     identity_qid = add_theory(identity_eid, "身份题")
     _, first = hello("AUDIT-ID-A", "同一考生", "01")
-    conflict, conflict_data = hello("AUDIT-ID-B", "同一考生", "01")
-    check("不同机器同身份被拒绝", conflict.status_code == 409, conflict_data)
-    ok, _msg, second_token = db.register_student(
-        "AUDIT-ID-B", "127.0.0.1", "", name="同一考生", seat="01")
-    check("合成第二台机器凭证", ok)
-    write_conflict = app_mod.app.test_client().post(
-        "/api/theory/submit", headers={"X-Exam-Token": second_token},
+    app_mod.app.test_client().post(
+        "/api/theory/submit", headers={"X-Exam-Token": first["token"]},
+        json={"host": "AUDIT-ID-A", "exam_id": identity_eid,
+              "answers": {str(identity_qid): "A"}})
+    resumed, resumed_data = hello("AUDIT-ID-B", "同一考生", "01", fresh=True)
+    check("换机器同身份续考放行", resumed.status_code == 200
+          and resumed_data.get("participant_id") == first.get("participant_id"),
+          resumed_data)
+    check("续考迁移已答题目",
+          resumed_data.get("exam", {}).get("theory_answered") == 1, resumed_data)
+    check("旧机器凭证作废", not db.verify_student("AUDIT-ID-A", first["token"]))
+    old_write = app_mod.app.test_client().post(
+        "/api/theory/submit", headers={"X-Exam-Token": first["token"]},
+        json={"host": "AUDIT-ID-A", "exam_id": identity_eid,
+              "answers": {str(identity_qid): "B"}})
+    check("旧机器凭证不能再写入", old_write.status_code == 403, old_write.get_json())
+    resumed_write = app_mod.app.test_client().post(
+        "/api/theory/submit", headers={"X-Exam-Token": resumed_data.get("token", "")},
         json={"host": "AUDIT-ID-B", "exam_id": identity_eid,
               "answers": {str(identity_qid): "A"}})
-    check("写接口事务内拒绝身份占用", write_conflict.status_code == 403, write_conflict.get_json())
-    reconnect, reconnect_data = hello("AUDIT-ID-A", "同一考生", "01", token=first["token"])
-    check("同机重连保留参与者", reconnect.status_code == 200
-          and reconnect_data.get("participant_id") == first.get("participant_id"), reconnect_data)
+    check("续考机器可继续作答", resumed_write.status_code == 200,
+          resumed_write.get_json())
+    reconnect, reconnect_data = hello("AUDIT-ID-A", "同一考生", "01", fresh=True)
+    check("换回原机器仍保留参与者", reconnect.status_code == 200
+          and reconnect_data.get("participant_id") == first.get("participant_id"),
+          reconnect_data)
+    squat, squat_data = hello("AUDIT-ID-C", "另一考生", "01", fresh=True)
+    check("同座位不同姓名仍拒绝", squat.status_code == 409, squat_data)
     db.set_exam_status(identity_eid, "stopped")
     next_eid = make_exam("下一场同身份", ["single"], roster=[("01", "同一考生")])
     add_theory(next_eid, "下一场题")
-    next_login, next_data = hello("AUDIT-ID-B", "同一考生", "01", token=second_token)
+    next_login, next_data = hello("AUDIT-ID-B", "同一考生", "01", fresh=True)
     check("同一身份可参加下一场", next_login.status_code == 200
           and next_data.get("exam", {}).get("id") == next_eid, next_data)
     db.set_exam_status(next_eid, "stopped")

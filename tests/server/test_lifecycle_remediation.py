@@ -117,6 +117,37 @@ def main():
     db.set_exam_status(sequential_two, "stopped")
     db.delete_student(db.get_student("SEQUENTIAL-PC")["id"])
 
+    # 跨机器断点续考：同姓名 + 同座位复用 participant_id，旧机器令牌作废
+    resume_eid = make_exam("断点续考", ["single"])
+    resume_qid = db.add_question({"qtype": "single", "stem": "续考题",
+                                  "options": ["A", "B"], "answer": "B", "score": 2})
+    db.set_exam_questions(resume_eid, [resume_qid])
+    db.set_roster(resume_eid, [("01", "续考考生"), ("02", "另一考生")])
+    resume_a = api.post("/api/hello", json={"hostname": "RESUME-PC-A",
+        "name": "续考考生", "seat": "01", "fresh_login": True}).get_json()
+    assert resume_a.get("ok"), resume_a
+    resume_pid = resume_a["participant_id"]
+    api.post("/api/theory/submit", headers={"X-Exam-Token": resume_a["token"]},
+             json={"host": "RESUME-PC-A", "exam_id": resume_eid,
+                   "answers": {str(resume_qid): "B"}})
+    # 同学生在另一台机器登录 → 续考
+    resume_b = api.post("/api/hello", json={"hostname": "RESUME-PC-B",
+        "name": "续考考生", "seat": "01", "fresh_login": True}).get_json()
+    assert resume_b.get("ok"), resume_b
+    assert resume_b["participant_id"] == resume_pid, resume_b
+    assert resume_b["exam"]["theory_answered"] == 1, resume_b
+    # 旧机器令牌已作废
+    assert not db.verify_student("RESUME-PC-A", resume_a["token"])
+    # 答案已迁移到新机器
+    assert db.theory_answers_of(resume_eid, "RESUME-PC-B", resume_pid) == {resume_qid: "B"}
+    # 不同身份不能占用同一台机器
+    conflict = api.post("/api/hello", json={"hostname": "RESUME-PC-B",
+        "name": "另一考生", "seat": "02", "fresh_login": True}).get_json()
+    assert conflict.get("ok"), conflict
+    db.delete_student(db.get_student("RESUME-PC-A")["id"])
+    db.delete_student(db.get_student("RESUME-PC-B")["id"])
+    db.set_exam_status(resume_eid, "stopped")
+
     eid = make_exam("打字重练", ["typing"])
     pid = db.add_participant(eid, "TYPE-PC", "小明", "01", "127.0.0.1")
     db.set_current_participant("TYPE-PC", eid, pid)

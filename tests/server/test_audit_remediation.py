@@ -381,7 +381,7 @@ except PermissionError:
     paused_write = True
 check("暂停期间拒绝写答案", paused_write)
 
-# 17. 待确认资料命令不能替代原 token 授权重签。
+# 17. 待确认资料命令不阻塞重新登录：换人或换机器可以直接登录，原资料保留到客户端确认。
 app_mod.app.config["TESTING"] = True
 api = app_mod.app.test_client()
 login = api.post("/api/hello", json={"hostname": "PROFILE-PC", "name": "原考生", "seat": "99"})
@@ -389,8 +389,8 @@ assert login.status_code == 200, login.get_json()
 db.push_command("PROFILE-PC", "update_profile", {"name": "新考生", "seat": "99"})
 takeover = api.post("/api/hello", json={"hostname": "PROFILE-PC", "name": "新考生",
                                        "seat": "99", "fresh_login": True})
-check("资料命令不授权无凭证重签", takeover.status_code == 403
-      and takeover.get_json().get("session_expired"), takeover.get_json())
+check("待确认资料命令不阻塞重新登录", takeover.status_code == 200
+      and db.get_student("PROFILE-PC")["name"] == "原考生", takeover.get_json())
 
 # 18. 相同非空座位不能被另一台机器占用。
 eid = new_exam("seat-conflict")
