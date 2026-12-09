@@ -11,7 +11,7 @@
 <p class="tag warn" style="padding:8px 12px;font-size:14px">{{ icon('alert') }} 广播未开启（可能用了 --no-beacon）</p>
 {% endif %}
 
-<table>
+<table class="sortable-table">
   <tr><th style="width:130px">项目</th><th>值</th></tr>
   <tr><td>服务名</td><td><b>{{ name }}</b><span class="muted">（学生端界面会显示）</span></td></tr>
   <tr><td>HTTP 端口</td><td class="mono">{{ port }}</td></tr>
@@ -36,7 +36,7 @@
 
 <div class="card">
 <h2>如果学生端找不到</h2>
-<table>
+<table class="sortable-table">
   <tr><th>现象</th><th>排查</th></tr>
   <tr>
     <td>一直显示"正在寻找考试主机"</td>

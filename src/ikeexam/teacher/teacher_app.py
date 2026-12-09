@@ -842,7 +842,7 @@ class LoginWindow:
         banner.pack(fill="x")
 
         self.card = tk.Frame(self.root, bg=CARD, padx=48, pady=34,
-                             highlightbackground=LINE, highlightthickness=2)
+                             highlightbackground=LINE, highlightthickness=1)
         self.card.pack_propagate(False)
         self.card.place(relx=0.5, rely=0.56, anchor="center", width=560,
                         height=min(680, self.root.winfo_screenheight() - 130))
@@ -881,7 +881,6 @@ class LoginWindow:
         self.e_pwd.bind("<Return>", lambda event: self._connect())
         self.e_server.bind("<Return>", lambda event: self._connect())
         self.e_server.bind("<FocusOut>", lambda event: self.app._schedule_login_startup())
-        ui_theme.add_hard_shadow(self.card, 6, LINE)
         self.signature = signature_label(self.root, BG)
         self.signature.pack(side="bottom", anchor="e", padx=12, pady=5)
         self.signature.lift()
@@ -969,7 +968,7 @@ class MainWindow:
         banner.pack(side="left", fill="x", expand=True, padx=(0, 8))
 
         controls = tk.Frame(header, bg=_UI["mint"], highlightbackground=LINE,
-                            highlightthickness=2)
+                            highlightthickness=1)
         controls.pack(side="right", fill="y")
         self.server_label = tk.Label(
             controls, text="", bg=_UI["mint"], fg=INK, font=(FONT, ui_theme.fs(11), "bold"),
@@ -985,18 +984,18 @@ class MainWindow:
         self.about_btn = tk.Button(
             bar, text="关于", command=lambda: show_about(self.root),
             bg=_UI["lavender"], fg=INK, font=(FONT, ui_theme.fs(11), "bold"),
-            relief="solid", bd=2, cursor="hand2", padx=12, pady=8,
+            relief="solid", bd=1, cursor="hand2", padx=12, pady=8,
             activebackground=_UI["yellow"])
         self.about_btn.pack(side="left", padx=2)
         self.password_btn = tk.Button(
             bar, text="修改密码", command=self.change_password,
             bg=_UI["yellow"], fg=INK, font=(FONT, ui_theme.fs(11), "bold"),
-            relief="solid", bd=2, cursor="hand2", padx=12, pady=8,
+            relief="solid", bd=1, cursor="hand2", padx=12, pady=8,
             activebackground=_UI["mint"])
         self.password_btn.pack(side="left", padx=2)
         self.logout_btn = tk.Button(
             bar, text="退出登录", command=self.logout, bg=_UI["coral"], fg=INK,
-            font=(FONT, ui_theme.fs(11), "bold"), relief="solid", bd=2, cursor="hand2",
+            font=(FONT, ui_theme.fs(11), "bold"), relief="solid", bd=1, cursor="hand2",
             padx=12, pady=8, activebackground=_UI["yellow"])
         self.logout_btn.pack(side="left", padx=2)
 
@@ -1017,7 +1016,7 @@ class MainWindow:
         self.notebook.add(self.screen_page, text="大屏")
 
         bottom = tk.Frame(self.root, bg=CARD, highlightbackground=LINE,
-                          highlightthickness=2)
+                          highlightthickness=1)
         bottom.pack(fill="x", side="bottom")
         self.status = tk.Label(bottom, text="就绪", anchor="w", bg=CARD,
                                fg=GRAY, font=(FONT, ui_theme.fs(10)), padx=12, pady=5)
@@ -1339,7 +1338,7 @@ class ExamManager(PageBase):
 
     def _context_menu(self, event):
         row = self.tree.identify_row(event.y)
-        menu = tk.Menu(self.tree, tearoff=0)
+        menu = tk.Menu(self.tree, tearoff=0, font=ui_theme.fs(12))
         if not row:
             menu.add_command(label="新建考试", command=self._new)
             menu.tk_popup(event.x_root, event.y_root)
@@ -1794,14 +1793,14 @@ class ExamEditor:
             background=CARD, foreground=INK, relief="solid", borderwidth=1))
 
     def _build(self):
-        outer = ttk.Frame(self.top, padding=10)
+        outer = ttk.Frame(self.top, padding=16)
         outer.pack(fill="both", expand=True)
         outer.rowconfigure(1, weight=1)
         outer.columnconfigure(0, weight=1)
         header = ttk.Frame(outer)
-        header.grid(row=0, column=0, sticky="ew", pady=(0, 6))
+        header.grid(row=0, column=0, sticky="ew", pady=(0, 10))
         self.title_label = ttk.Label(header, text="考试配置",
-                                     style="Plaque.TLabel")
+                                     style="H1.TLabel")
         self.title_label.pack(side="left")
         self.tip = ttk.Label(header, text="正在加载考试配置…",
                              style="Muted.TLabel")
@@ -1809,15 +1808,16 @@ class ExamEditor:
         notebook_style = ttk.Style(self.top)
         notebook_style.configure("Exam.TNotebook", background=BG, borderwidth=0)
         notebook_style.configure(
-            "Exam.TNotebook.Tab", background=_UI["lemon"], foreground=INK,
-            padding=(12, 9), font=(FONT, ui_theme.fs(11), "bold"), borderwidth=0)
+            "Exam.TNotebook.Tab", background=_UI["tab_bg"], foreground=_UI["text_muted"],
+            padding=(14, 10), font=(FONT, ui_theme.fs(11), "bold"), borderwidth=0)
         notebook_style.map(
             "Exam.TNotebook.Tab",
-            background=[("selected", _UI["primary"]), ("active", _UI["sky"]),
+            background=[("selected", _UI["primary_soft"]), ("active", _UI["sky"]),
                         ("disabled", BG)],
-            foreground=[("selected", _UI["text_on_accent"]),
-                        ("active", INK),
-                        ("disabled", _UI["disabled_fg"])])
+            foreground=[("selected", _UI["primary"]),
+                        ("active", _UI["text_strong"]),
+                        ("disabled", _UI["disabled_fg"])],
+            padding=[("", (14, 10))])
         self.notebook = ttk.Notebook(outer, style="Exam.TNotebook")
         self.notebook.enable_traversal()
         self.notebook.bind("<<NotebookTabChanged>>", self._on_tab_changed)
@@ -1837,12 +1837,16 @@ class ExamEditor:
         self._sync_type_tabs()
         self._sync_practice_types()
         footer = ttk.Frame(outer)
-        footer.grid(row=2, column=0, sticky="ew", pady=(8, 0))
+        footer.grid(row=2, column=0, sticky="ew", pady=(12, 0))
         footer.columnconfigure(0, weight=1)
         self.footer_tip = ttk.Label(footer, text="", style="Muted.TLabel")
         self.footer_tip.grid(row=0, column=0, sticky="w")
-        self.btn_cancel = self._button(footer, "取消", self._close)
-        self.btn_save = self._button(footer, "保存考试", self._save, accent=True)
+        btn_frame = ttk.Frame(footer)
+        btn_frame.grid(row=0, column=1, sticky="e")
+        self.btn_cancel = self._button(btn_frame, "取消", self._close)
+        self.btn_cancel.pack(side="left", padx=(0, 8))
+        self.btn_save = self._button(btn_frame, "保存考试", self._save, accent=True)
+        self.btn_save.pack(side="left")
         self._active_tab = self.notebook.select()
         self._update_footer()
         ui_theme.apply_to_tk(self.top)
@@ -1930,7 +1934,7 @@ class ExamEditor:
         self.q_pages = {}
         sort_values = ("选题顺序", "ID 升序", "分类名称", "分值降序", "分值升序")
         for key, label in QTYPES:
-            frame = ttk.Frame(self.notebook, style="Surface.TFrame", padding=10)
+            frame = ttk.Frame(self.notebook, style="Surface.TFrame", padding=12)
             self.notebook.add(frame, text=label)
             self._selection_frames.add(str(frame))
             frame.rowconfigure(2, weight=1)
@@ -3224,20 +3228,8 @@ class QuestionBank(PageBase):
         bar = ttk.Frame(self)
         bar.grid(row=0, column=0, sticky="ew", pady=(2, 5))
         self.filter_var = tk.StringVar()
-        # 两个输入框长得一样分不清：各加一个说明标签（搜索 / 分类）
-        ttk.Label(bar, text="搜索", style="Muted.TLabel").pack(side="left", padx=(0, 4))
-        ttk.Entry(bar, textvariable=self.filter_var, width=24).pack(side="left")
-        self.type_var = tk.StringVar(value="全部题型")
-        ttk.Combobox(bar, textvariable=self.type_var, width=10,
-                     state="readonly", values=("全部题型",) + tuple(
-                         label for _key, label in QTYPES)).pack(
-                             side="left", padx=5)
-        self.category_var = tk.StringVar()
-        ttk.Label(bar, text="分类", style="Muted.TLabel").pack(side="left", padx=(10, 4))
-        ttk.Entry(bar, textvariable=self.category_var, width=15).pack(side="left")
+        ttk.Entry(bar, textvariable=self.filter_var, width=40).pack(side="left")
         self.filter_var.trace_add("write", self._schedule_render)
-        self.type_var.trace_add("write", self._schedule_render)
-        self.category_var.trace_add("write", self._schedule_render)
         self.btn_new = self.add_action(make_button(
             bar, "新增题目", lambda: QuestionEditor(self, None), accent=True))
         self.btn_new.pack(side="right")
@@ -3281,11 +3273,8 @@ class QuestionBank(PageBase):
         selected_id = selected[0] if selected else None
         position = self.tree.yview()
         self.tree.delete(*self.tree.get_children())
-        keyword = self.filter_var.get().strip().lower()
-        selected_type = self.type_var.get()
-        type_key = next((key for key, label in QTYPES if label == selected_type),
-                        "")
-        category = self.category_var.get().strip().lower()
+        raw = self.filter_var.get().strip()
+        keyword, type_key, category = self._parse_filter(raw)
         shown = 0
         for question in self.questions:
             tags = "、".join(str(tag) for tag in question.get("tags") or [])
@@ -3311,6 +3300,23 @@ class QuestionBank(PageBase):
         self.tree.yview_moveto(position[0])
         self.summary.configure(text=f"共 {len(self.questions)} 道 · 当前显示 {shown} 道" if shown
                                else "暂无题目，点击「新增题目」或「JSON 导入」。")
+
+    def _parse_filter(self, raw):
+        """解析筛选输入：支持 type:xxx cat:xxx 前缀，其余作为关键词。"""
+        keyword, type_key, category = "", "", ""
+        parts = raw.split()
+        rest = []
+        for part in parts:
+            low = part.lower()
+            if low.startswith(("type:", "题型:")):
+                val = part.split(":", 1)[1]
+                type_key = next((k for k, l in QTYPES if l == val or k == val), "")
+            elif low.startswith(("cat:", "分类:")):
+                category = part.split(":", 1)[1].lower()
+            else:
+                rest.append(part)
+        keyword = " ".join(rest).lower()
+        return keyword, type_key, category
 
     def _selected(self):
         selected = self.tree.selection()
@@ -3767,19 +3773,8 @@ class PracticeBank(PageBase):
         bar = ttk.Frame(self)
         bar.grid(row=0, column=0, sticky="ew", pady=(2, 5))
         self.filter_var = tk.StringVar()
-        ttk.Label(bar, text="搜索", style="Muted.TLabel").pack(side="left", padx=(0, 4))
-        ttk.Entry(bar, textvariable=self.filter_var, width=22).pack(side="left")
-        self.type_var = tk.StringVar(value="全部类型")
-        ttk.Combobox(bar, textvariable=self.type_var, width=10,
-                     state="readonly", values=("全部类型", "Word", "Excel",
-                                               "PowerPoint")).pack(
-                           side="left", padx=5)
-        self.level_var = tk.StringVar()
-        ttk.Label(bar, text="难度", style="Muted.TLabel").pack(side="left", padx=(10, 4))
-        ttk.Entry(bar, textvariable=self.level_var, width=12).pack(side="left")
+        ttk.Entry(bar, textvariable=self.filter_var, width=40).pack(side="left")
         self.filter_var.trace_add("write", lambda *args: self._render())
-        self.type_var.trace_add("write", lambda *args: self._render())
-        self.level_var.trace_add("write", lambda *args: self._render())
         self.btn_new = self.add_action(make_button(
             bar, "新增实操题", lambda: PracticeEditor(self, None), accent=True))
         self.btn_new.pack(side="right")
@@ -3810,11 +3805,8 @@ class PracticeBank(PageBase):
         selected = self.tree.selection()
         selected_id = selected[0] if selected else None
         self.tree.delete(*self.tree.get_children())
-        keyword = self.filter_var.get().strip().lower()
-        level = self.level_var.get().strip().lower()
-        selected_type = self.type_var.get()
-        type_key = next((key for key, label in OFFICE_NAMES.items()
-                         if label == selected_type), "")
+        raw = self.filter_var.get().strip()
+        keyword, type_key, level = self._parse_filter(raw)
         shown = 0
         for task in self.tasks:
             haystack = " ".join(str(task.get(key) or "") for key in
@@ -3835,6 +3827,24 @@ class PracticeBank(PageBase):
         if selected_id and self.tree.exists(selected_id):
             self.tree.selection_set(selected_id)
         self.summary.configure(text=f"共 {len(self.tasks)} 道 · 当前显示 {shown} 道")
+
+    def _parse_filter(self, raw):
+        """解析筛选输入：支持 type:xxx level:xxx 前缀，其余作为关键词。"""
+        keyword, type_key, level = "", "", ""
+        parts = raw.split()
+        rest = []
+        for part in parts:
+            low = part.lower()
+            if low.startswith(("type:", "类型:")):
+                val = part.split(":", 1)[1]
+                type_key = next((k for k, l in OFFICE_NAMES.items()
+                                 if l == val or k == val), "")
+            elif low.startswith(("level:", "难度:")):
+                level = part.split(":", 1)[1].lower()
+            else:
+                rest.append(part)
+        keyword = " ".join(rest).lower()
+        return keyword, type_key, level
 
     def _selected(self):
         selected = self.tree.selection()
@@ -4145,6 +4155,9 @@ class StudentManager(PageBase):
 
     @staticmethod
     def _progress_text(student):
+        if not student.get("exam_id"):
+            return STUDENT_STATUS.get(student.get("status"),
+                                       student.get("status") or "待考")
         progress = student.get("progress") or {}
         current = int(progress.get("current_question") or 0)
         total = int(progress.get("question_total") or 0)
@@ -4179,12 +4192,15 @@ class StudentManager(PageBase):
             if keyword and keyword not in haystack:
                 continue
             hostname = student.get("hostname") or ""
+            status = student.get("status") or ""
+            exam_id = student.get("exam_id") or ""
+            display_status = status if exam_id else "待考"
             self.tree.insert("", "end", iid=hostname, values=(
                 "在线" if student.get("online") else "离线", hostname,
                 student.get("name") or "—", student.get("seat") or "—",
                 student.get("ip") or "—",
-                STUDENT_STATUS.get(student.get("status"), student.get("status") or "—"),
-                self._progress_text(student), student.get("exam_id") or "—",
+                STUDENT_STATUS.get(display_status, display_status or "待考"),
+                self._progress_text(student), exam_id or "—",
                 "已登记" if student.get("has_token") else "未登记",
                 format_time(student.get("last_seen"))))
             shown += 1
@@ -4210,7 +4226,7 @@ class StudentManager(PageBase):
         if not row:
             return
         self.tree.selection_set(row)
-        menu = tk.Menu(self.tree, tearoff=0)
+        menu = tk.Menu(self.tree, tearoff=0, font=ui_theme.fs(12))
         menu.add_command(label="查看详情", command=self._details)
         menu.add_command(label="修改学生信息", command=self._edit_student)
         menu.add_command(label="清除学生登录", command=self._reset)
@@ -4581,7 +4597,7 @@ class ScoresWindow:
             return
         if row not in self.tree.selection():
             self.tree.selection_set(row)
-        menu = tk.Menu(self.tree, tearoff=0)
+        menu = tk.Menu(self.tree, tearoff=0, font=ui_theme.fs(12))
         detail = self.row_details.get(row) or {}
         menu.add_command(label=self._row_summary(detail), state="disabled")
         menu.add_command(label="查看该生成绩详情",

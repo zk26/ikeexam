@@ -479,7 +479,7 @@ class Api:
             req = urllib.request.Request(url, headers=self._authorized_headers())
             self._check_identity(generation, identity)
             with os.fdopen(fd, "wb") as f:
-                with urllib.request.urlopen(req, timeout=120) as r:
+                with urllib.request.urlopen(req, timeout=30) as r:
                     try:
                         total = int(r.headers.get("Content-Length") or 0)
                     except Exception:

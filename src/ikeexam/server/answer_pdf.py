@@ -2,6 +2,8 @@
 """生成学生作答原卷 PDF（理论作答、实操记录、画图与拼豆图片）。"""
 import io
 import json
+import os
+import re
 from xml.sax.saxutils import escape
 
 from PIL import Image as PILImage
@@ -14,6 +16,10 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.cidfonts import UnicodeCIDFont
 from reportlab.platypus import (Image, PageBreak, Paragraph, SimpleDocTemplate,
                                 Spacer, Table, TableStyle)
+
+
+# 题目里的 img:文件名.png 说明 语法
+_IMG_RE = re.compile(r'img:([^\s]+)(?:\s+(.*))?')
 
 
 def _text(value):
@@ -47,6 +53,21 @@ def _image_flow(path, resolver, styles):
         return flow
     except Exception:
         return _paragraph("图片无法读取，无法嵌入。", styles["Muted"])
+
+
+def _parse_img_text(text, qimg_dir=None):
+    """
+    把题干/选项里的「img:文件名.png 说明」拆成 (文字部分，图片文件名列表)。
+    返回 (display_text, [img_filenames])。
+    """
+    if not text:
+        return ("", [])
+    imgs = []
+    def _repl(m):
+        imgs.append(m.group(1))
+        return m.group(2) or ""
+    display = _IMG_RE.sub(_repl, text).strip()
+    return (display, imgs)
 
 
 def build_answer_pdf(exam, rows, questions, submissions, drawings, resolver=None):
@@ -111,10 +132,27 @@ def build_answer_pdf(exam, rows, questions, submissions, drawings, resolver=None
             options = question.get("options") or []
             answer_data = question.get("student_answer")
             answer = answer_data.get("answer") if isinstance(answer_data, dict) else answer_data
-            story.append(_paragraph(f"第{number}题（{question.get('score', 0)}分）\n{stem}",
+
+            # 题干文字 + 图片
+            stem_text, stem_imgs = _parse_img_text(stem)
+            story.append(_paragraph(f"第{number}题（{question.get('score', 0)}分）",
                                     styles["Question"]))
+            if stem_text:
+                story.append(_paragraph(stem_text, styles["Body"]))
+            for img_name in stem_imgs:
+                story.append(_image_flow(img_name, resolver, styles))
+
+            # 选项文字 + 图片
             for index, option in enumerate(options):
-                story.append(_paragraph(f"{chr(65 + index)}. {option}", styles["Body"]))
+                opt_text, opt_imgs = _parse_img_text(option)
+                prefix = f"{chr(65 + index)}. "
+                if opt_text:
+                    story.append(_paragraph(f"{prefix}{opt_text}", styles["Body"]))
+                else:
+                    story.append(_paragraph(prefix, styles["Body"]))
+                for img_name in opt_imgs:
+                    story.append(_image_flow(img_name, resolver, styles))
+
             if question.get("qtype") == "code" and question.get("code"):
                 story.append(_paragraph(f"代码模板：\n{question.get('code')}", styles["Muted"]))
             story.append(_paragraph(f"学生作答：{answer if answer not in (None, '') else '（未作答）'}",

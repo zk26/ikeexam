@@ -38,7 +38,7 @@
 
 {% if type_stats %}
 <h3>理论题各题型</h3>
-<table>
+<table class="sortable-table">
   <tr><th>题型</th><th>已答 / 题数</th><th>答对</th><th>得分</th><th>得分率</th></tr>
   {% for t in type_stats %}
   <tr>
@@ -58,7 +58,7 @@
 <!-- ================= 详情：理论题 ================= -->
 <div class="card">
 <h2>理论题逐题（{{ theory_got }} / {{ theory_full }}）</h2>
-<table>
+<table class="sortable-table">
   <tr><th>#</th><th>题型</th><th>题干</th><th>学生答案</th><th>正确答案</th><th>得分</th></tr>
   {% for r in theory_rows %}
   <tr>
@@ -88,7 +88,7 @@
       {% if s.score is not none %}<span class="tag ok">{{ s.score }} / {{ s.full }}</span>
       {% else %}<span class="tag warn">未评分</span>{% endif %}
     </p>
-    <table>
+    <table class="sortable-table">
       <tr><th>评分点</th><th>得分</th><th>满分</th><th>说明</th></tr>
       {% for d in s._detail %}
       <tr>

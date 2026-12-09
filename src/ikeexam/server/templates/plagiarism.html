@@ -47,7 +47,7 @@
 {% if suspects %}
 <div class="card">
 <h2>可疑组合（{{ suspects|length }} 对）</h2>
-<table>
+<table class="sortable-table">
   <tr><th>学生A</th><th>学生B</th><th>综合</th><th>偏离</th>
       <th>文本</th><th>结构</th><th>内容全同</th><th>判定</th></tr>
   {% for s in suspects %}
@@ -74,7 +74,7 @@
 
 <div class="card">
 <h2>相似度最高的 10 对（供参考）</h2>
-<table>
+<table class="sortable-table">
   <tr><th>学生A</th><th>学生B</th><th>综合</th><th>偏离</th><th>判定</th></tr>
   {% for s in pairs[:10] %}
   <tr>

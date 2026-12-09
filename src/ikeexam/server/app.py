@@ -5204,7 +5204,7 @@ def _select_report_rows(eid, refs=None):
     return selected
 
 
-def _answer_pdf_response(eid, refs=None):
+def _answer_pdf_response(eid, refs=None, filename_pattern=None):
     ex = db.get_exam(eid)
     if not ex:
         return None
@@ -5260,9 +5260,33 @@ def _answer_pdf_response(eid, refs=None):
         pdf_rows.append(pdf_row)
     output = build_answer_pdf(ex, pdf_rows, questions, submissions,
                               db.drawings_for(eid), resolver=_resolve_artifact_path)
-    safe = _safe_name(ex.get("title"), "考试")
+
+    # 文件名支持自定义格式：{seat}-{name}-{class}-{exam}
+    # 多选学生时用班级 + 考试名，单选时用完整格式
+    if filename_pattern:
+        # 自定义格式，用第一个学生的信息填充
+        first = rows[0] if rows else {}
+        name = filename_pattern
+        name = name.replace("{seat}", str(first.get("seat") or ""))
+        name = name.replace("{name}", str(first.get("name") or ""))
+        name = name.replace("{class}", str(ex.get("klass") or ""))
+        name = name.replace("{exam}", str(ex.get("title") or ""))
+        name = name.replace("{code}", str(ex.get("code") or ""))
+        safe = _safe_name(name, "作答原卷")
+    elif len(rows) == 1:
+        # 单个学生：座位号 - 名字 - 班级 - 考试名
+        first = rows[0]
+        safe = _safe_name(
+            f"{first.get('seat', '')}-{first.get('name', '')}-"
+            f"{ex.get('klass', '')}-{ex.get('title', '')}",
+            "作答原卷"
+        )
+    else:
+        # 多个学生：班级_考试名_作答原卷
+        safe = _safe_name(f"{ex.get('klass', '')}-{ex.get('title', '')}", "作答原卷")
+
     return send_file(output, as_attachment=True,
-                     download_name=f"作答原卷_{safe}.pdf",
+                     download_name=f"{safe}.pdf",
                      mimetype="application/pdf")
 
 
@@ -5274,7 +5298,12 @@ def admin_api_exam_answers_pdf(eid):
     if error:
         return error
     try:
-        response = _answer_pdf_response(eid, (request.get_json(silent=True) or {}).get("students"))
+        data = request.get_json(silent=True) or {}
+        response = _answer_pdf_response(
+            eid,
+            data.get("students"),
+            filename_pattern=data.get("filename_pattern")
+        )
     except ValueError as exc:
         return _admin_fail(str(exc))
     if response is None:
@@ -5378,9 +5407,10 @@ def admin_api_exam_student_detail(eid):
 @app.route("/scores/<int:eid>/answers/pdf", methods=["POST"])
 def scores_answers_pdf(eid):
     raw = request.form.get("students") or ""
+    filename_pattern = request.form.get("filename_pattern") or None
     try:
         refs = json.loads(raw) if raw else None
-        response = _answer_pdf_response(eid, refs)
+        response = _answer_pdf_response(eid, refs, filename_pattern=filename_pattern)
     except (TypeError, ValueError, json.JSONDecodeError) as exc:
         flash(str(exc), "err")
         return redirect(url_for("scores", eid=eid))

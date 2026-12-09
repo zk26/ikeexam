@@ -11,7 +11,7 @@
 
 #define MyAppName "iKeExam考试中心"
 #define MyUninstallName "UNiKeExam考试中心"
-#define MyAppVersion "2.2.14"
+#define MyAppVersion "2.2.16"
 #define MyAppPublisher "小可"
 #define MyAppURL "https://www.ikee002.top/"
 #define MyAppExeName "pythonw.exe"
@@ -52,7 +52,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 LicenseFile=..\LICENSE
 
 [Languages]
-Name: "chinesesimp"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
 
 [Messages]
 WelcomeLabel1=欢迎安装 [name] —— 机房考试学生端

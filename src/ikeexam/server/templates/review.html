@@ -102,9 +102,6 @@
           onclick="showPop('pop-{{ c.q.id }}-blank', '第 {{ c.no }} 题 · 交卷但没答（{{ c.blank_n }} 人）', 'blank')">
       ⭕ {{ c.blank_n }} 人没答</span>
     {% endif %}
-    <span class="muted" style="min-width:88px;text-align:right">
-      {% if c.rate is not none %}正确率 {{ c.rate }}%{% else %}还没人答{% endif %}</span>
-    <span class="rate-bar"><i style="width:{{ c.rate or 0 }}%"></i></span>
     <button type="button" class="btn sm" onclick="toggleAns(this)">看答案</button>
   </div>
   <div style="font-size:1.02rem;margin:6px 0">{{ c.stem_html }}</div>
@@ -163,7 +160,7 @@
   <p class="muted" style="margin:2px 0 8px 46px;font-size:12px">
     点「评分点」看每个人在哪丢的分；「答卷」下载学生交的原文件投影展示。
   </p>
-  <table class="tbl" style="width:100%">
+  <table class="tbl sortable-table" style="width:100%">
     <thead><tr>
       <th style="width:64px">座位</th><th style="width:110px">姓名</th>
       <th style="width:110px">得分</th><th style="width:100px">评分点</th>
@@ -187,7 +184,7 @@
     </tr>
     {% if r.detail %}
     <tr class="ck-row" hidden><td colspan="6" style="background:var(--line-2)">
-      <table class="tbl" style="width:100%">
+      <table class="tbl sortable-table" style="width:100%">
         <thead><tr><th style="width:100px">评分点</th><th style="width:80px">得分</th>
           <th style="width:80px">满分</th><th>说明</th></tr></thead>
         <tbody>
@@ -225,7 +222,7 @@
     综合评分 = 正确率 60% + 速度 40%（25 字/分算速度满分）。
     点「详情」看每个人各项练到哪了（没做完的也有进度）。
   </p>
-  <table class="tbl" style="width:100%;max-width:900px">
+  <table class="tbl sortable-table" style="width:100%;max-width:900px">
     <thead><tr><th style="width:86px">名次</th><th>学生</th>
       <th style="width:100px">综合评分</th>
       <th style="width:130px">最快速度（字/分）</th>

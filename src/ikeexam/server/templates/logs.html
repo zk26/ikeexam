@@ -3,7 +3,7 @@
 {% block body %}
 <div class="card">
 <h1>系统日志</h1>
-<table>
+<table class="sortable-table">
   <tr><th style="width:150px">时间</th><th style="width:120px">机器</th><th style="width:70px">级别</th><th>内容</th></tr>
   {% for l in logs %}
   <tr>

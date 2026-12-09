@@ -10,22 +10,23 @@ from tkinter import font as tkfont
 from tkinter import messagebox, ttk
 
 LIGHT = {
-    "bg": "#FCF8F2", "surface": "#FFFFFF", "surface_alt": "#FFF3E8",
-    "border": "#27324A", "text": "#27324A", "text_strong": "#1B2540",
-    "text_muted": "#5F6B7D", "text_on_accent": "#FFFFFF",
-    "primary": "#0F766E", "primary_hover": "#0B5D57",
-    "primary_active": "#083F3B", "primary_soft": "#E6F4F1",
-    "success": "#15803D", "success_soft": "#E9FBF1",
-    "warning": "#B7791F", "warning_soft": "#F1F9D8", "danger": "#C2414B",
-    "danger_soft": "#FFB4AA", "danger_border": "#27324A",
-    "info": "#0E7490", "info_soft": "#E6F7FB", "row_alt": "#FFF9EE",
-    "heading": "#E6E6FA", "heading_active": "#D9D5FA",
-    "tab_bg": "#F1F9D8", "tab_active": "#F6C945", "focus_ring": "#38BDF8",
-    "disabled_bg": "#E7E3DA", "disabled_fg": "#7A746B",
-    "scroll_thumb": "#8B7CF6", "scroll_hover": "#6D5DD3",
-    "arrow": "#27324A", "mint": "#E9FBF1", "sky": "#E6F7FB",
-    "coral": "#FFB4AA", "lemon": "#F1F9D8", "lavender": "#E6E6FA",
-    "yellow": "#F6C945", "purple": "#8B7CF6", "shadow": "#27324A",
+    # 现代清新配色：冷灰白背景 + 纯白卡片 + 现代蓝主色
+    "bg": "#F8FAFC", "surface": "#FFFFFF", "surface_alt": "#F1F5F9",
+    "border": "#E2E8F0", "text": "#1E293B", "text_strong": "#0F172A",
+    "text_muted": "#64748B", "text_on_accent": "#FFFFFF",
+    "primary": "#3B82F6", "primary_hover": "#2563EB",
+    "primary_active": "#1D4ED8", "primary_soft": "#DBEAFE",
+    "success": "#10B981", "success_soft": "#D1FAE5",
+    "warning": "#F59E0B", "warning_soft": "#FEF3C7", "danger": "#EF4444",
+    "danger_soft": "#FEE2E2", "danger_border": "#DC2626",
+    "info": "#0EA5E9", "info_soft": "#E0F2FE", "row_alt": "#F8FAFC",
+    "heading": "#F8FAFC", "heading_active": "#F1F5F9",
+    "tab_bg": "#F1F5F9", "tab_active": "#3B82F6", "focus_ring": "#3B82F6",
+    "disabled_bg": "#F1F5F9", "disabled_fg": "#94A3B8",
+    "scroll_thumb": "#CBD5E1", "scroll_hover": "#94A3B8",
+    "arrow": "#64748B", "mint": "#D1FAE5", "sky": "#E0F2FE",
+    "coral": "#FEE2E2", "lemon": "#FEF3C7", "lavender": "#EDE9FE",
+    "yellow": "#FCD34D", "purple": "#8B5CF6", "shadow": "rgba(0,0,0,0.08)",
 }
 DARK = {
     "bg": "#0F172A", "surface": "#1E293B", "surface_alt": "#263449",
@@ -36,7 +37,7 @@ DARK = {
     "success": "#4ADE80", "success_soft": "#163526",
     "warning": "#FBBF24", "warning_soft": "#3A2D18", "danger": "#F87171",
     "danger_soft": "#3B1F27", "danger_border": "#7F3B45",
-    "info": "#38BDF8", "row_alt": "#1B2739", "heading": "#243247",
+    "info": "#38BDF8", "info_soft": "#0C2D48", "row_alt": "#1B2739", "heading": "#243247",
     "heading_active": "#2E4057", "tab_bg": "#16213A",
     "tab_active": "#243247", "focus_ring": "#3B82F6",
     "disabled_bg": "#1A2536", "disabled_fg": "#64748B",
@@ -223,7 +224,7 @@ def add_hard_shadow(widget, offset=6, color=None):
 
 
 class MemphisBanner(tk.Canvas):
-    """奶油色几何横幅：太阳、波浪、圆点与硬阴影标题牌。"""
+    """现代简洁横幅：柔和渐变与极简几何装饰。"""
 
     def __init__(self, master, title="", subtitle="", height=92, tokens=None,
                  title_size=20, subtitle_size=11, **kwargs):
@@ -238,30 +239,21 @@ class MemphisBanner(tk.Canvas):
         self._sub_font = tkfont.Font(root=self, family=family, size=-subtitle_size)
         self.bind("<Configure>", lambda event: self._draw())
 
-    @staticmethod
-    def _octagon(x1, y1, x2, y2, cut=12):
-        return [
-            x1 + cut, y1, x2 - cut, y1, x2, y1 + cut,
-            x2, y2 - cut, x2 - cut, y2, x1 + cut, y2,
-            x1, y2 - cut, x1, y1 + cut,
-        ]
-
     def _draw(self):
         self.delete("all")
         tokens = self.tokens
         width = max(self.winfo_width(), 360)
         height = max(self.winfo_height(), 72)
+        
+        # 标题卡片 - 无阴影，细边框
         plaque_width = min(max(300, self._title_font.measure(self.title) + 48),
                            max(260, width - 190))
         x, y = 22, 12
         plaque_height = height - 24
-        self.create_polygon(self._octagon(x + 5, y + 5, x + plaque_width + 5,
-                                           y + plaque_height + 5),
-                            fill=tokens["shadow"], outline=tokens["shadow"])
-        self.create_polygon(self._octagon(x, y, x + plaque_width,
-                                           y + plaque_height),
-                            fill=tokens["lavender"], outline=tokens["border"],
-                            width=2)
+        self.create_rectangle(x, y, x + plaque_width, y + plaque_height,
+                              fill=tokens["lavender"], outline=tokens["border"],
+                              width=1)
+        
         if self.title:
             self.create_text(x + 18, y + plaque_height / 2 - 8,
                              text=self.title, anchor="w", fill=tokens["text_strong"],
@@ -271,28 +263,21 @@ class MemphisBanner(tk.Canvas):
                              text=self.subtitle, anchor="w", fill=tokens["text_muted"],
                              font=self._sub_font)
 
-        sun_x, sun_y = width - 72, 28
-        self.create_oval(sun_x - 17, sun_y - 17, sun_x + 17, sun_y + 17,
-                         fill=tokens["yellow"], outline=tokens["border"], width=2)
-        for dx, dy in ((0, -27), (0, 27), (-27, 0), (27, 0),
-                       (-19, -19), (19, -19), (-19, 19), (19, 19)):
-            self.create_line(sun_x + dx * .72, sun_y + dy * .72,
-                             sun_x + dx, sun_y + dy, fill=tokens["border"], width=2)
-        points = []
-        for index in range(9):
-            px = width - 176 + index * 15
-            py = height - 24 + (6 if index % 2 else -6)
-            points.extend((px, py))
-        self.create_line(*points, fill=tokens["coral"], width=5,
-                         smooth=True, splinesteps=24)
-        self.create_polygon(width - 176, 18, width - 150, 52, width - 126, 18,
-                            fill=tokens["sky"], outline=tokens["border"], width=2)
-        for row in range(3):
-            for column in range(3):
-                cx = width - 116 + column * 14
-                cy = 66 + row * 10
-                self.create_oval(cx - 2, cy - 2, cx + 2, cy + 2,
-                                 fill=tokens["purple"], outline=tokens["purple"])
+        # 右侧装饰 - 简化的圆形和线条
+        sun_x, sun_y = width - 72, height / 2
+        # 主圆 - 细边框
+        self.create_oval(sun_x - 20, sun_y - 20, sun_x + 20, sun_y + 20,
+                         fill=tokens["yellow"], outline=tokens["border"], width=1)
+        # 小装饰圆点
+        for dx, dy in ((-40, -15), (-40, 15), (40, -15), (40, 15)):
+            self.create_oval(sun_x + dx - 3, sun_y + dy - 3,
+                             sun_x + dx + 3, sun_y + dy + 3,
+                             fill=tokens["primary_soft"], outline="")
+        # 装饰线条
+        self.create_line(width - 140, 20, width - 140, height - 20,
+                         fill=tokens["border"], width=1)
+        self.create_line(width - 130, 25, width - 130, height - 25,
+                         fill=tokens["primary_soft"], width=1)
 
 
 def apply_theme(root, mode="light", base_size=10):
@@ -314,22 +299,22 @@ def apply_theme(root, mode="light", base_size=10):
                         ("Coral", tokens["coral"]), ("Lemon", tokens["lemon"]),
                         ("Lavender", tokens["lavender"])):
         style.configure(f"{name}.TFrame", background=color, relief="solid",
-                        borderwidth=2, bordercolor=tokens["border"])
-    style.configure("TLabel", background=tokens["surface"], foreground=tokens["text"],
+                        borderwidth=1, bordercolor=tokens["border"])
+    style.configure("TLabel", background=tokens["bg"], foreground=tokens["text"],
                     font=body, padding=0)
     style.configure("OnBg.TLabel", background=tokens["bg"], foreground=tokens["text"])
-    style.configure("Muted.TLabel", foreground=tokens["text_muted"], font=small)
-    style.configure("Subtitle.TLabel", foreground=tokens["text_strong"], font=sub)
-    style.configure("Title.TLabel", foreground=tokens["text_strong"], font=title)
-    style.configure("H1.TLabel", foreground=tokens["text_strong"], font=h1)
+    style.configure("Muted.TLabel", background=tokens["bg"], foreground=tokens["text_muted"], font=small)
+    style.configure("Subtitle.TLabel", background=tokens["bg"], foreground=tokens["text_strong"], font=sub)
+    style.configure("Title.TLabel", background=tokens["bg"], foreground=tokens["text_strong"], font=title)
+    style.configure("H1.TLabel", background=tokens["bg"], foreground=tokens["text_strong"], font=h1)
     style.configure("Plaque.TLabel", background=tokens["lavender"],
                     foreground=tokens["text_strong"], font=sub, padding=(16, 10),
-                    relief="solid", borderwidth=2, bordercolor=tokens["border"])
-    style.configure("Success.TLabel", foreground=tokens["success"])
-    style.configure("Danger.TLabel", foreground=tokens["danger"])
-    style.configure("Info.TLabel", foreground=tokens["info"])
+                    relief="solid", borderwidth=1, bordercolor=tokens["border"])
+    style.configure("Success.TLabel", background=tokens["bg"], foreground=tokens["success"])
+    style.configure("Danger.TLabel", background=tokens["bg"], foreground=tokens["danger"])
+    style.configure("Info.TLabel", background=tokens["bg"], foreground=tokens["info"])
 
-    style.configure("Choice.TCheckbutton", relief="solid", borderwidth=2,
+    style.configure("Choice.TCheckbutton", relief="solid", borderwidth=1,
                     padding=(12, 8), font=bold, background=tokens["surface"],
                     foreground=tokens["text"], bordercolor=tokens["border"])
     style.map("Choice.TCheckbutton",
@@ -369,8 +354,8 @@ def apply_theme(root, mode="light", base_size=10):
                     padding=(16, 9), background=tokens["success"],
                     foreground="#FFFFFF", font=bold)
     style.map("Success.TButton",
-              background=[("pressed", "#15803D"),
-                          ("active", "#22C55E"),
+              background=[("pressed", "#059669"),
+                          ("active", "#10B981"),
                           ("disabled", tokens["disabled_bg"])])
     style.configure("Ghost.TButton", relief="flat", borderwidth=0,
                     padding=(12, 6), background=tokens["surface"],
@@ -388,7 +373,7 @@ def apply_theme(root, mode="light", base_size=10):
     style.configure("TEntry", fieldbackground=tokens["surface"],
                     foreground=tokens["text"], bordercolor=tokens["border"],
                     lightcolor=tokens["border"], darkcolor=tokens["border"],
-                    borderwidth=2, relief="solid", padding=(10, 8), insertwidth=2)
+                    borderwidth=1, relief="solid", padding=(10, 8), insertwidth=2)
     style.map("TEntry",
               bordercolor=[("focus", tokens["primary"]),
                            ("invalid", tokens["danger"]),
@@ -406,7 +391,7 @@ def apply_theme(root, mode="light", base_size=10):
     style.configure("TSpinbox", fieldbackground=tokens["surface"],
                     foreground=tokens["text"], bordercolor=tokens["border"],
                     lightcolor=tokens["border"], darkcolor=tokens["border"],
-                    borderwidth=2, relief="solid",
+                    borderwidth=1, relief="solid",
                     arrowcolor=tokens["arrow"], arrowsize=13, padding=(10, 8))
     style.map("TSpinbox", bordercolor=[("focus", tokens["primary"])],
               fieldbackground=[("selected", tokens["primary"])],
@@ -416,7 +401,7 @@ def apply_theme(root, mode="light", base_size=10):
     style.configure("TCombobox", fieldbackground=tokens["surface"],
                     foreground=tokens["text"], bordercolor=tokens["border"],
                     lightcolor=tokens["border"], darkcolor=tokens["border"],
-                    borderwidth=2, relief="solid",
+                    borderwidth=1, relief="solid",
                     arrowcolor=tokens["arrow"], arrowsize=13, padding=(10, 8))
     style.map("TCombobox", bordercolor=[("focus", tokens["primary"])],
               fieldbackground=[("readonly", tokens["surface"]),
@@ -442,10 +427,10 @@ def apply_theme(root, mode="light", base_size=10):
                         foreground=tokens["text_muted"], padding=(20, 11),
                         font=bold, borderwidth=0)
         style.map(tab_style,
-                  background=[("selected", tokens["primary"]),
+                  background=[("selected", tokens["primary_soft"]),
                               ("active", tokens["sky"]),
                               ("disabled", tokens["disabled_bg"])],
-                  foreground=[("selected", tokens["text_on_accent"]),
+                  foreground=[("selected", tokens["primary"]),
                               ("active", tokens["text_strong"]),
                               ("disabled", tokens["disabled_fg"])])
         try:
@@ -515,7 +500,7 @@ def apply_theme(root, mode="light", base_size=10):
                   foreground=[("disabled", tokens["disabled_fg"])])
     for name in ("TLabelframe", "Card.TLabelframe"):
         style.configure(name, background=tokens["surface"],
-                        bordercolor=tokens["border"], borderwidth=2,
+                        bordercolor=tokens["border"], borderwidth=1,
                         labelmargins=(12, 2, 12, 4))
     for name in ("TLabelframe.Label", "Card.TLabelframe.Label"):
         style.configure(name, background=tokens["surface"],
@@ -622,7 +607,7 @@ def apply_to_tk(root, tokens=None):
                     safe(child, bg=tokens["surface"], fg=tokens["text"],
                          activebackground=tokens["surface_alt"],
                          activeforeground=tokens["text"])
-                safe(child, relief="solid", bd=2, highlightthickness=0,
+                safe(child, relief="solid", bd=1, highlightthickness=0,
                      font=fonts["body"], padx=12, pady=7, cursor="hand2")
             elif cls in ("Entry", "Spinbox"):
                 safe(child, bg=tokens["surface"], fg=tokens["text"],
@@ -630,7 +615,7 @@ def apply_to_tk(root, tokens=None):
                      selectbackground=tokens["primary"],
                      selectforeground=tokens["text_on_accent"],
                      highlightthickness=0, highlightbackground=tokens["border"],
-                     highlightcolor=tokens["primary"], relief="solid", bd=2,
+                     highlightcolor=tokens["primary"], relief="solid", bd=1,
                      font=fonts["body"])
             elif cls in ("Text", "Listbox"):
                 try:
@@ -644,7 +629,7 @@ def apply_to_tk(root, tokens=None):
                          selectbackground=tokens["primary"],
                          selectforeground=tokens["text_on_accent"],
                          highlightthickness=0, highlightbackground=tokens["border"],
-                         relief="solid", bd=2, font=fonts["body"])
+                         relief="solid", bd=1, font=fonts["body"])
                 else:
                     safe(child, selectbackground=tokens["primary"],
                          selectforeground=tokens["text_on_accent"],

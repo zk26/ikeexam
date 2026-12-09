@@ -290,7 +290,8 @@ class App:
         page_map = {"build_wait": "wait", "build_connecting": "connecting",
                     "build_login": "login",             "build_exam": "exam",
                     "build_practice": "practice", "build_end": "end",
-                    "build_paused": "paused"}
+                    "build_paused": "paused",
+                    "_build_submit_success_page": "submit_success"}
         self._page = page_map.get(name, "unknown")
 
         if self.frame:
@@ -519,6 +520,9 @@ class App:
         """心跳刷新：只做必要的低成本更新（不在答题时重建任何东西）"""
         self._last_sync = time.time()
         self._report_progress()
+        # 交卷成功页不要被打断：学生正在看成功提示，别给切走
+        if self._current_page() == "submit_success":
+            return
         if self._current_page() != "exam":
             if self._current_page() == "login":
                 err = self.client.state.get("hello_error")
@@ -553,7 +557,7 @@ class App:
         """兜底错误页"""
         def b(p):
             card = tk.Frame(p, bg=CARD, padx=40, pady=30,
-                            highlightbackground=LINE, highlightthickness=2)
+                            highlightbackground=LINE, highlightthickness=1)
             card.place(relx=0.5, rely=0.5, anchor="center")
             tk.Label(card, text="加载出错", bg=CARD, fg=RED,
                      font=(FONT, ui_theme.fs(16), "bold")).pack(pady=(0, 10))
@@ -696,14 +700,24 @@ class App:
         """填姓名 + 座位号才能进"""
         wrap = tk.Frame(f if f else self.root, bg=BG)
         wrap.pack(fill="both", expand=True)
+
+        # 顶部栏：横幅与「关于本软件」按钮同一行
+        top_bar = tk.Frame(wrap, bg=BG)
+        top_bar.pack(fill="x")
+
         banner = ui_theme.MemphisBanner(
-            wrap, title="iKeExam 考试中心",
+            top_bar, title="iKeExam 考试中心",
             subtitle="STUDENT DESKTOP · 专注作答，轻松应考", height=84,
             tokens=self.ui_tokens)
-        banner.pack(fill="x")
+        banner.pack(side="left", fill="x", expand=True)
+
+        tk.Button(top_bar, text="关于本软件", command=self.show_about,
+                  bg=BG, fg=GRAY, font=(FONT, ui_theme.fs(9)), relief="flat",
+                  cursor="hand2", activeforeground=BLUE
+                  ).pack(side="right", padx=(0, 12), pady=8)
 
         card = tk.Frame(wrap, bg=CARD, padx=52, pady=38,
-                        highlightbackground=LINE, highlightthickness=2)
+                        highlightbackground=LINE, highlightthickness=1)
         card.place(relx=0.5, rely=0.58, anchor="center")
 
         # Logo / 标题
@@ -733,22 +747,22 @@ class App:
         # 姓名
         row1 = tk.Frame(card, bg=CARD)
         row1.pack(fill="x", pady=(0, 12))
-        tk.Label(row1, text="01  姓名", bg=CARD, width=8, anchor="w",
+        tk.Label(row1, text="姓名", bg=CARD, width=8, anchor="w",
                  font=(FONT, ui_theme.fs(12), "bold"), fg=BLUE_D).pack(side="left")
         self.e_name = tk.Entry(row1, font=(FONT, ui_theme.fs(14)), width=28,
                                relief="solid", bd=1, highlightcolor=BLUE,
-                               highlightthickness=2)
+                               highlightthickness=1)
         self.e_name.pack(side="left", ipady=8)
         self.e_name.insert(0, self.cfg.name)
 
         # 座位号
         row2 = tk.Frame(card, bg=CARD)
         row2.pack(fill="x", pady=(0, 8))
-        tk.Label(row2, text="02  座位号", bg=CARD, width=8, anchor="w",
+        tk.Label(row2, text="座位号", bg=CARD, width=8, anchor="w",
                  font=(FONT, ui_theme.fs(12), "bold"), fg=BLUE_D).pack(side="left")
         self.e_seat = tk.Entry(row2, font=(FONT, ui_theme.fs(14)), width=28,
                                relief="solid", bd=1, highlightcolor=BLUE,
-                               highlightthickness=2)
+                               highlightthickness=1)
         self.e_seat.pack(side="left", ipady=8)
         self.e_seat.insert(0, self.cfg.seat)
 
@@ -762,11 +776,6 @@ class App:
                   activebackground=BLUE_D).pack(pady=(16, 10))
 
         self._exit_bar(card, "退出程序").pack(pady=(16, 0))
-
-        tk.Button(card, text="关于本软件", command=self.show_about,
-                  bg=CARD, fg=GRAY, font=(FONT, ui_theme.fs(9)), relief="flat",
-                  cursor="hand2", activebackground=CARD,
-                  activeforeground=BLUE).pack(pady=(6, 0))
 
         # 回车快捷提交
         self.e_name.bind("<Return>", lambda e: self.e_seat.focus())
@@ -884,7 +893,7 @@ class App:
         wrap = tk.Frame(f if f else self.root, bg=BG)
         wrap.pack(fill="both", expand=True)
         card = tk.Frame(wrap, bg=CARD, padx=48, pady=42,
-                        highlightbackground=LINE, highlightthickness=2)
+                        highlightbackground=LINE, highlightthickness=1)
         card.place(relx=0.5, rely=0.5, anchor="center")
 
         tk.Label(card, text="正在连接考试服务器", bg=CARD,
@@ -1294,7 +1303,7 @@ class App:
 
             # 居中的卡片
             card = tk.Frame(body, bg=CARD, padx=54, pady=44,
-                            highlightbackground=LINE, highlightthickness=2)
+                            highlightbackground=LINE, highlightthickness=1)
             card.place(relx=0.5, rely=0.45, anchor="center")
 
             # 标题
@@ -1303,7 +1312,7 @@ class App:
 
             # 身份信息卡片
             info_frame = tk.Frame(card, bg=_UI["mint"], padx=22, pady=14,
-                                  highlightbackground=LINE, highlightthickness=2)
+                                  highlightbackground=LINE, highlightthickness=1)
             info_frame.pack(fill="x", pady=(0, 12))
             who = f"{self.cfg.name or '免密码考生'}　座位 {self.cfg.seat or '按 IP 识别'}"
             tk.Label(info_frame, text=who, bg=_UI["mint"], fg=INK,
@@ -1442,12 +1451,12 @@ class App:
             tabs_wrap.pack(side="left", fill="both", expand=True)
             tk.Button(tabs_wrap, text="◀",
                       command=lambda: self._tabs_xview(-1),
-                      bg=_UI["lemon"], fg=INK, relief="solid", bd=2, width=2,
+                      bg=_UI["lemon"], fg=INK, relief="solid", bd=1, width=2,
                       cursor="hand2", activebackground=_UI["yellow"]
                       ).pack(side="left", fill="y")
             tk.Button(tabs_wrap, text="▶",
                       command=lambda: self._tabs_xview(1),
-                      bg=_UI["lemon"], fg=INK, relief="solid", bd=2, width=2,
+                      bg=_UI["lemon"], fg=INK, relief="solid", bd=1, width=2,
                       cursor="hand2", activebackground=_UI["yellow"]
                       ).pack(side="right", fill="y")
             tc = tk.Canvas(tabs_wrap, bg=_UI["lavender"], highlightthickness=0, height=42)
@@ -1458,7 +1467,7 @@ class App:
             for key, label, _types in tabs:
                 btn = tk.Button(inner, text=label,
                                 command=lambda k=key: self.switch_tab(k),
-                                bg=_UI["lemon"], fg=INK, relief="solid", bd=2,
+                                bg=_UI["lemon"], fg=INK, relief="solid", bd=1,
                                 font=(FONT, ui_theme.fs(11), "bold"), padx=12, pady=6,
                                 cursor="hand2", activebackground=_UI["yellow"],
                                 activeforeground=INK)
@@ -1662,6 +1671,11 @@ class App:
         if not exam_id:
             done(False, "尚未进入考试，无法保存画板作品")
             return
+
+        # 校验考生身份是否还匹配（防止切考试后还用旧身份上传）
+        generation = self.client.generation
+        identity = self.client.identity
+
         try:
             data, ext = panel.export_png()
         except Exception as e:
@@ -1670,13 +1684,19 @@ class App:
 
         def work():
             try:
+                # 上传前再校验一次身份
+                if generation != self.client.generation or identity != self.client.identity:
+                    raise RuntimeError("考生身份已切换，保存已取消")
                 r = self.client.api.upload_drawing(
                     exam_id, data, ext,
                     kind=getattr(panel, "kind", "draw"))
                 ok = bool(r.get("ok"))
                 msg = r.get("msg") or ""
+                if not ok:
+                    self.client.log("warn", f"画图上传失败：{msg}")
             except Exception as e:
                 ok, msg = False, str(e)
+                self.client.log("error", f"画图上传异常：{e}")
             self.uiq.put(lambda ok=ok, msg=msg: done(ok, msg))
         threading.Thread(target=work, daemon=True).start()
 
@@ -1911,7 +1931,7 @@ class App:
         for w in self.content.winfo_children():
             w.destroy()
         card = tk.Frame(self.content, bg=CARD, padx=40, pady=30,
-                        highlightbackground=LINE, highlightthickness=2)
+                        highlightbackground=LINE, highlightthickness=1)
         card.place(relx=0.5, rely=0.5, anchor="center")
         tk.Label(card, text="试卷加载失败", bg=CARD, fg=RED,
                  font=(FONT, ui_theme.fs(16), "bold")).pack(pady=(0, 8))
@@ -1943,7 +1963,7 @@ class App:
 
         # 左：答题卡（只显示本页的题）
         side = tk.Frame(body, bg=CARD, width=250, padx=14, pady=14,
-                        highlightbackground=LINE, highlightthickness=2)
+                        highlightbackground=LINE, highlightthickness=1)
         side.pack(side="left", fill="y", padx=(0, 12))
         side.pack_propagate(False)
         tk.Label(side, text="答题卡", bg=CARD, fg=INK,
@@ -1968,7 +1988,7 @@ class App:
 
         # 右：题目区
         main = tk.Frame(body, bg=CARD, padx=24, pady=18,
-                        highlightbackground=LINE, highlightthickness=2)
+                        highlightbackground=LINE, highlightthickness=1)
         main.pack(side="left", fill="both", expand=True)
         meta = tk.Frame(main, bg=CARD)
         meta.pack(fill="x")
@@ -2243,11 +2263,38 @@ class App:
         elif qt == "drag":
             self.render_drag_question(self.opt_frame, q, saved)
 
-        else:  # blank
+        else:  # blank - 输入框直接替换题干中的横线
             v = tk.StringVar(value=saved or "")
-            e = tk.Entry(self.opt_frame, textvariable=v,
-                         font=(FONT, ui_theme.fs(14)), width=44)
-            e.pack(anchor="w", pady=6)
+            # 解析题干，找到横线位置，用输入框替换
+            stem_text = q.get("stem") or ""
+            # 匹配横线模式：连续下划线（至少 2 个）
+            import re
+            match = re.search(r'_{2,}', stem_text)
+            if match:
+                # 有横线：分成横线前、横线后两部分
+                before = stem_text[:match.start()]
+                after = stem_text[match.end():]
+                # 显示横线前的文本
+                if before:
+                    tk.Label(self.opt_frame, text=before, bg=CARD,
+                             font=(FONT, ui_theme.fs(15)),
+                             anchor="w", justify="left").pack(anchor="w")
+                # 输入框（看起来像横线的延续）
+                e = tk.Entry(self.opt_frame, textvariable=v,
+                             font=(FONT, ui_theme.fs(15)), width=20,
+                             relief="flat", bd=0, highlightthickness=1,
+                             highlightbackground=INK, highlightcolor=BLUE)
+                e.pack(anchor="w", pady=2)
+                # 显示横线后的文本
+                if after:
+                    tk.Label(self.opt_frame, text=after, bg=CARD,
+                             font=(FONT, ui_theme.fs(15)),
+                             anchor="w", justify="left").pack(anchor="w")
+            else:
+                # 没有横线：直接显示题干 + 输入框
+                e = tk.Entry(self.opt_frame, textvariable=v,
+                             font=(FONT, ui_theme.fs(14)), width=44)
+                e.pack(anchor="w", pady=6)
             e.bind("<Return>", lambda _event: self.next_q())
             # 输入即存本地（不发网络请求）
             v.trace_add("write", lambda *_: self.save_current(v.get()))
@@ -2267,7 +2314,7 @@ class App:
         选中的选项会变蓝底 + 蓝边 + 打勾，学生一眼就能看出自己选了哪个。
         """
         box = tk.Frame(self.opt_frame, bg=CARD, highlightbackground=LINE_2,
-                       highlightthickness=2, bd=0)
+                       highlightthickness=1, bd=0)
         box.pack(anchor="w", pady=4, fill="x", padx=2)
         row = tk.Frame(box, bg=CARD)
         row.pack(fill="x", padx=10, pady=6)
@@ -2375,7 +2422,7 @@ class App:
                              font=("Consolas", ui_theme.fs(12)), justify="center",
                              bg="#1E293B", fg="#fbbf24",
                              insertbackground="#fbbf24", relief="flat",
-                             highlightthickness=2,
+                             highlightthickness=1,
                              highlightbackground="#fbbf24")
                 e.bind("<KeyRelease>", lambda ev: self.save_code_blanks())
                 e.bind("<Return>", lambda ev, index=i: self._advance_code_blank(index))
@@ -3086,7 +3133,7 @@ class App:
             body = tk.Frame(p, bg=BG)
             body.pack(fill="both", expand=True)
             card = tk.Frame(body, bg=CARD, padx=52, pady=44,
-                            highlightbackground=LINE, highlightthickness=2)
+                            highlightbackground=LINE, highlightthickness=1)
             card.place(relx=0.5, rely=0.45, anchor="center")
             tk.Label(card, text="正在提交，请稍等…", bg=CARD, fg=BLUE_D,
                      font=(FONT, ui_theme.fs(22), "bold")).pack(pady=(0, 12))
@@ -3134,7 +3181,7 @@ class App:
             body = tk.Frame(p, bg=BG)
             body.pack(fill="both", expand=True)
             card = tk.Frame(body, bg=CARD, padx=52, pady=44,
-                            highlightbackground=LINE, highlightthickness=2)
+                            highlightbackground=LINE, highlightthickness=1)
             card.place(relx=0.5, rely=0.45, anchor="center")
             tk.Label(card, text="部分提交失败", bg=CARD, fg=RED,
                      font=(FONT, ui_theme.fs(22), "bold")).pack(pady=(0, 10))
@@ -3156,12 +3203,21 @@ class App:
         """交卷成功页：显示提交清单 + 结束语，引导先关闭考试程序再用电脑"""
         note = ((self.client.state.get("exam") or {}).get("finish_note") or "").strip()
         self._clear_login_state(flush=False)
+        self.swap(self._build_submit_success_page)
+        # 保存提交信息供页面使用
+        self._submit_success_info = {"ok_lines": ok_lines, "note": note}
+
+    def _build_submit_success_page(self, f=None):
+        """交卷成功页面：显示已成功提交，提供退出和换考生按钮"""
+        info = getattr(self, "_submit_success_info", {"ok_lines": [], "note": ""})
+        ok_lines = info.get("ok_lines", [])
+        note = info.get("note", "")
 
         def b(p):
             body = tk.Frame(p, bg=BG)
             body.pack(fill="both", expand=True)
             card = tk.Frame(body, bg=CARD, padx=52, pady=46,
-                            highlightbackground=LINE, highlightthickness=2)
+                            highlightbackground=LINE, highlightthickness=1)
             card.place(relx=0.5, rely=0.45, anchor="center")
             tk.Label(card, text="✓ 交卷成功", bg=CARD, fg=GREEN,
                      font=(FONT, ui_theme.fs(26), "bold")).pack(pady=(0, 12))
@@ -3178,15 +3234,18 @@ class App:
                                 "请下一位考生重新填写姓名和座位号。",
                      bg=CARD, fg=ORANGE, justify="center",
                      font=(FONT, ui_theme.fs(13), "bold")).pack(pady=(16, 0))
-            tk.Button(card, text="下一位考生登录", command=lambda: self.back_to_login(force=True),
+            # 按钮区域
+            btn_frame = tk.Frame(card, bg=CARD)
+            btn_frame.pack(pady=(16, 0))
+            tk.Button(btn_frame, text="退出程序", command=self._quit_app,
                       bg=BLUE, fg=INK, font=(FONT, ui_theme.fs(13), "bold"),
                       padx=26, pady=8, relief="flat", cursor="hand2",
-                      activebackground=BLUE_D).pack(pady=(16, 0))
-            tk.Button(card, text="关闭考试程序", command=self._quit_app,
+                      activebackground=BLUE_D).pack(side="left", padx=(0, 12))
+            tk.Button(btn_frame, text="换考生", command=lambda: self.back_to_login(force=True),
                       bg=RED, fg="white", font=(FONT, ui_theme.fs(13), "bold"),
                       padx=26, pady=8, relief="flat", cursor="hand2",
-                      activebackground="#b91c1c").pack(pady=(8, 0))
-        self.swap(b)
+                      activebackground="#b91c1c").pack(side="left")
+        b(f)
 
     def _quit_app(self):
         """交卷成功后关闭考试程序（引导学生关掉本程序再用电脑）"""
@@ -3255,7 +3314,7 @@ class App:
             body = tk.Frame(p, bg=BG)
             body.pack(fill="both", expand=True)
             card = tk.Frame(body, bg=CARD, padx=48, pady=44,
-                            highlightbackground=LINE, highlightthickness=2)
+                            highlightbackground=LINE, highlightthickness=1)
             card.place(relx=0.5, rely=0.45, anchor="center")
             tk.Label(card, text="考试已暂停", bg=CARD, fg=ORANGE,
                      font=(FONT, ui_theme.fs(22), "bold")).pack(pady=(0, 10))
@@ -3319,7 +3378,7 @@ class App:
 
             # 左：题号清单 + 底部「上/下一部分」（切题型，不是切这道实操题）
             side = tk.Frame(body, bg=CARD, width=230, padx=12, pady=12,
-                            highlightbackground=LINE, highlightthickness=2)
+                            highlightbackground=LINE, highlightthickness=1)
             side.pack(side="left", fill="y", padx=(0, 12))
             side.pack_propagate(False)
             # ⚠️ 底部按钮必须先 pack：先 pack 撑满的内容会把它们挤出可视区
@@ -3371,20 +3430,20 @@ class App:
 
             # 中：考试要求
             left = tk.Frame(body, bg=CARD, padx=20, pady=16,
-                            highlightbackground=LINE, highlightthickness=2)
+                            highlightbackground=LINE, highlightthickness=1)
             left.pack(side="left", fill="both", expand=True)
             tk.Label(left, text="考试要求", bg=CARD, fg=INK,
                      font=(FONT, ui_theme.fs(13), "bold")).pack(anchor="w")
             t = tk.Text(left, wrap="word", font=(FONT, ui_theme.fs(12)),
                         bg=LINE_2, relief="flat", padx=12, pady=10,
-                        highlightbackground=LINE, highlightthickness=2)
+                        highlightbackground=LINE, highlightthickness=1)
             t.insert("1.0", task.get("requirement") or "（老师未填写要求）")
             t.config(state="disabled")
             t.pack(fill="both", expand=True, pady=10)
 
             # 右：操作区
             right = tk.Frame(body, bg=CARD, width=300, padx=18, pady=16,
-                             highlightbackground=LINE, highlightthickness=2)
+                             highlightbackground=LINE, highlightthickness=1)
             right.pack(side="right", fill="y", padx=(12, 0))
             right.pack_propagate(False)
 
@@ -3405,7 +3464,7 @@ class App:
                          wraplength=264, justify="left").pack(anchor="w")
 
             self.mat_box = tk.Listbox(right, height=4, font=(FONT, ui_theme.fs(10)),
-                                      highlightbackground=LINE, highlightthickness=2)
+                                      highlightbackground=LINE, highlightthickness=1)
             self.mat_box.pack(fill="x", pady=(0, 4))
             for m in (task.get("materials") or []):
                 self.mat_box.insert("end", m)
@@ -3440,19 +3499,17 @@ class App:
                       font=(FONT, ui_theme.fs(10)), pady=6,
                       relief="flat", bg=BLUE_L, fg=BLUE_D,
                       cursor="hand2").pack(fill="x", pady=3)
-            # 两个"打开文件夹"按钮放同一排：答卷存 IkeeAnswer，素材在考试编号目录
-            dir_row = tk.Frame(right, bg=CARD)
-            dir_row.pack(fill="x", pady=3)
-            tk.Button(dir_row, text="③ 打开 IkeeAnswer\n文件夹（存这里）",
+            # 两个"打开文件夹"按钮：上下排列，避免并排时文字被裁切
+            tk.Button(right, text="③ 打开 IkeeAnswer 文件夹（存这里）",
                       command=self.do_open_dir,
                       font=(FONT, ui_theme.fs(10), "bold"), pady=5,
                       relief="flat", bg=ORANGE_L, fg=ORANGE_D,
-                      cursor="hand2").pack(side="left", fill="x", expand=True)
-            tk.Button(dir_row, text="打开\n素材文件夹",
+                      cursor="hand2").pack(fill="x", pady=(3, 2))
+            tk.Button(right, text="打开素材文件夹",
                       command=self.do_open_mat_dir,
                       font=(FONT, ui_theme.fs(10)), pady=5,
                       relief="flat", bg=LINE_2, cursor="hand2"
-                      ).pack(side="left", fill="x", expand=True, padx=(3, 0))
+                      ).pack(fill="x", pady=(0, 3))
 
             save_name = task.get("save_as") or "座位号_姓名" + EXT_OF.get(
                 etype, ".docx")
@@ -3492,7 +3549,9 @@ class App:
             got = self._local_materials(task)
         except Exception:
             got = []
-        if not need:
+        if task.get("submitted"):
+            self._set_dl(100, "这道题已提交", GREEN)
+        elif not need:
             self._set_dl(0, "这道题没有素材", GRAY)
         elif got:
             self._set_dl(100, f"素材已在本机（{len(got)}/{len(need)} 个），"
@@ -3595,6 +3654,8 @@ class App:
                     if then and current():
                         self.uiq.put(lambda: then(have) if current() else None)
                     return
+                self.uiq.put(lambda: self._set_dl(0, "正在连接服务器…", BLUE)
+                             if current() else None)
                 got = self.client.fetch_materials(self.exam_id, task,
                                                   on_progress=on_prog, force=force)
                 # 下完重新扫一遍目录：状态标签跟着变，切题回来也不会又写"尚未下载"
@@ -3603,6 +3664,8 @@ class App:
                 if then and current():
                     self.uiq.put(lambda: then(got) if current() else None)
             except Exception as e:
+                import traceback
+                traceback.print_exc()
                 self.uiq.put(lambda: self._set_dl(
                     None, f"下载失败：{e}", RED) if current() else None)
         self._set_dl(0, "准备下载…", BLUE)
@@ -3705,7 +3768,7 @@ class App:
         self._float_body = tk.Text(body, wrap="word", relief="flat",
                                    font=(FONT, self._float_size),
                                    bg=LINE_2, padx=12, pady=10,
-                                   highlightbackground=LINE, highlightthickness=2)
+                                   highlightbackground=LINE, highlightthickness=1)
         self._float_body.insert("1.0", text)
         self._float_body.config(state="disabled")
         self._float_body.pack(fill="both", expand=True)
@@ -3803,7 +3866,7 @@ class App:
             body = tk.Frame(p, bg=BG)
             body.pack(fill="both", expand=True)
             card = tk.Frame(body, bg=CARD, padx=56, pady=52,
-                            highlightbackground=LINE, highlightthickness=2)
+                            highlightbackground=LINE, highlightthickness=1)
             card.place(relx=0.5, rely=0.45, anchor="center")
             tk.Label(card, text="考试已结束", bg=CARD, fg=INK,
                      font=(FONT, ui_theme.fs(22), "bold")).pack(pady=(0, 8))
